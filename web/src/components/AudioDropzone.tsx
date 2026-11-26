@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api } from "../api";
 import type { SongMeta } from "../types";
 
@@ -10,9 +10,10 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : "That file could not be read.";
 }
 
+/** An icon-only upload control, meant to sit beside the search button. */
 export default function AudioDropzone({ onUploaded }: Props) {
+  const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function accept(file: File) {
@@ -28,37 +29,26 @@ export default function AudioDropzone({ onUploaded }: Props) {
   }
 
   return (
-    <div
-      className={`upload-zone${dragging ? " is-dragging" : ""}${busy ? " is-busy" : ""}`}
-      onDragOver={(event) => {
-        event.preventDefault();
-        setDragging(true);
-      }}
-      onDragLeave={(event) => {
-        event.preventDefault();
-        setDragging(false);
-      }}
-      onDrop={(event) => {
-        event.preventDefault();
-        setDragging(false);
-        const file = event.dataTransfer.files?.[0];
-        if (file && !busy) void accept(file);
-      }}
-    >
-      <label className="upload-button" htmlFor="audio-file">
-        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none">
-          <path
-            d="M12 16V4m0 0L8 8m4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
+    <>
+      <button
+        className="icon-button"
+        type="button"
+        aria-label="Upload audio file"
+        disabled={busy}
+        onClick={() => inputRef.current?.click()}
+        onDragOver={(event) => event.preventDefault()}
+        onDrop={(event) => {
+          event.preventDefault();
+          const file = event.dataTransfer.files?.[0];
+          if (file && !busy) void accept(file);
+        }}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 16V4m0 0L8 8m4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
         </svg>
-        <span>{busy ? "Reading audio…" : "Upload audio file"}</span>
-      </label>
+      </button>
       <input
-        id="audio-file"
+        ref={inputRef}
         className="sr-only"
         type="file"
         accept=".mp3,.wav,.m4a,.flac,.ogg,.webm"
@@ -68,11 +58,7 @@ export default function AudioDropzone({ onUploaded }: Props) {
           if (file) void accept(file);
         }}
       />
-      {error && (
-        <p className="error-note" role="alert">
-          {error}
-        </p>
-      )}
-    </div>
+      {error && <p className="error-note" role="alert">{error}</p>}
+    </>
   );
 }

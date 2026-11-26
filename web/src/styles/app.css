@@ -1612,6 +1612,181 @@ body {
   margin-bottom: var(--space-3);
 }
 
+/* Homepage focus and beat flow -------------------------------------------- */
+
+.landing-console {
+  align-items: center;
+}
+
+.landing-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.18em;
+  margin: 0 0 var(--space-4);
+  text-align: center;
+  font-size: clamp(2.75rem, 8vw, 5rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.landing-title .brand-mark {
+  width: 0.82em;
+  height: 0.82em;
+  color: var(--accent);
+}
+
+.landing-search {
+  position: relative;
+  padding: 5px;
+  gap: 6px;
+}
+
+.landing-search:hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  transform: translateY(-2px);
+}
+
+.landing-search input {
+  padding-left: 14px;
+}
+
+.icon-button {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper-sunken);
+  color: var(--ink);
+  transition: transform 150ms var(--ease-out), background-color 150ms var(--ease-out),
+    border-color 150ms var(--ease-out);
+}
+
+.icon-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.icon-button:hover {
+  transform: scale(1.08);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.icon-button--primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.icon-button--primary:hover {
+  background: color-mix(in srgb, var(--accent) 85%, var(--ink));
+  color: var(--on-accent);
+}
+
+.landing-search .error-note {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+}
+
+.instrument-bar {
+  margin-top: var(--space-2);
+}
+
+.instrument-bar .instrument-switcher {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.instrument-bar .instrument-switcher legend {
+  width: 100%;
+  text-align: center;
+}
+
+.instrument-row {
+  justify-content: center;
+}
+
+.timeline--beats {
+  min-height: 64px;
+}
+
+.beat-cell {
+  flex: 0 0 auto;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  border-right: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 1rem;
+  transition: transform 150ms var(--ease-out), background-color 150ms var(--ease-out),
+    color 150ms var(--ease-out);
+}
+
+.beat-cell.is-bar-start {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.beat-cell:hover {
+  background: var(--accent-soft);
+}
+
+.beat-cell.is-active {
+  background: var(--accent);
+  color: var(--on-accent);
+  transform: scale(1.06);
+  box-shadow: 0 0 18px -6px var(--accent);
+}
+
+.chord-trio {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: center;
+  justify-items: center;
+}
+
+.trio-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  opacity: 0.68;
+  transition: transform 200ms var(--ease-out), opacity 200ms var(--ease-out),
+    border-color 200ms var(--ease-out);
+}
+
+.trio-slot.is-active {
+  opacity: 1;
+  border-color: var(--accent);
+  transform: scale(1.04);
+}
+
+.trio-slot .fretboard {
+  max-width: 140px;
+}
+
+.trio-empty {
+  display: grid;
+  place-items: center;
+  min-height: 100px;
+  color: var(--ink-soft);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

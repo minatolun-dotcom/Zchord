@@ -33,31 +33,34 @@ afterEach(cleanup);
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.searchYoutube.mockResolvedValue([
-    {
-      id: "abc",
-      title: "Song",
-      channel: "Band",
-      duration: 183,
-      thumbnail: "",
-      url: "https://youtu.be/abc",
-    },
+    { id: "abc", title: "Song", channel: "Band", duration: 183, thumbnail: "", url: "https://youtu.be/abc" },
   ]);
   mocks.analyzeYoutube.mockResolvedValue({ id: songId, status: "queued" });
   mocks.uploadFile.mockResolvedValue({ id: uploadId, status: "queued" });
 });
 
 function renderLanding() {
-  return render(
-    <MemoryRouter>
-      <Landing />
-    </MemoryRouter>,
-  );
+  return render(<MemoryRouter><Landing /></MemoryRouter>);
 }
 
 describe("Landing", () => {
-  it("keeps the app name visible next to its mark", () => {
+  it("centres the app name above the controls and drops the header", () => {
     renderLanding();
-    expect(screen.getByRole("link", { name: /zchord home/i })).toHaveTextContent("zchord");
+    const title = screen.getByRole("heading", { name: "zchord" });
+    expect(title).toBeInTheDocument();
+    expect(title.querySelector("svg.brand-mark")).not.toBeNull();
+    expect(screen.queryByRole("link", { name: /zchord home/i })).not.toBeInTheDocument();
+  });
+
+  it("keeps icon-only upload and find buttons side by side in the search box", () => {
+    renderLanding();
+    const form = screen.getByRole("search");
+    const upload = within(form).getByRole("button", { name: /upload audio file/i });
+    const find = within(form).getByRole("button", { name: /find on youtube/i });
+    expect(upload).toBeInTheDocument();
+    expect(find.textContent).toBe("");
+    expect(form.contains(upload)).toBe(true);
+    expect(form.contains(find)).toBe(true);
   });
 
   it("searches a song name and navigates when a result is picked", async () => {
@@ -77,7 +80,6 @@ describe("Landing", () => {
 
   it("analyzes a pasted YouTube link from the same search box", async () => {
     renderLanding();
-
     fireEvent.change(screen.getByPlaceholderText(/search a song or paste/i), {
       target: { value: "https://youtu.be/xyz" },
     });
@@ -88,12 +90,10 @@ describe("Landing", () => {
   });
 
   it("uploads a chosen audio file and navigates", async () => {
-    renderLanding();
-
+    const { container } = renderLanding();
     const file = new File(["fake audio"], "song.mp3", { type: "audio/mpeg" });
-    fireEvent.change(screen.getByLabelText(/upload audio file/i), {
-      target: { files: [file] },
-    });
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [file] } });
 
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith(`/song/${uploadId}`));
     expect(mocks.uploadFile).toHaveBeenCalledWith(file);
@@ -101,16 +101,11 @@ describe("Landing", () => {
 
   it("keeps the rights notice with the search controls, not the upload control", () => {
     const { container } = renderLanding();
-
-    const consoleArea = container.querySelector(".landing-console");
-    expect(consoleArea).not.toBeNull();
-    const area = within(consoleArea as HTMLElement);
-    const notice = area.getByText(/rights to use/i);
-    expect(notice).toBeInTheDocument();
+    const consoleArea = container.querySelector(".landing-console") as HTMLElement;
+    const area = within(consoleArea);
+    expect(area.getByText(/rights to use/i)).toBeInTheDocument();
     expect(area.getByPlaceholderText(/search a song or paste/i)).toBeInTheDocument();
     expect(area.getByRole("button", { name: /find on youtube/i })).toBeInTheDocument();
-
-    const upload = container.querySelector(".upload-zone");
-    expect(upload).not.toContainElement(notice);
+    expect(consoleArea.querySelector(".upload-zone")).toBeNull();
   });
 });

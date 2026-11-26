@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import AudioDropzone from "../components/AudioDropzone";
 import YouTubePicker from "../components/YouTubePicker";
@@ -14,26 +14,6 @@ function messageOf(error: unknown): string {
 
 function looksLikeLink(value: string): boolean {
   return /^(https?:\/\/|www\.|youtu\.be\/|youtube\.com\/)/i.test(value);
-}
-
-export function SiteHeader() {
-  return (
-    <header className="site-header">
-      <Link className="brand" to="/" aria-label="Zchord home">
-        <svg className="brand-mark" viewBox="0 0 28 28" aria-hidden="true" fill="none">
-          <path
-            d="M6 4v20M11 4v20M16 4v20M21 4v20M4 9h20M4 16h20"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-          />
-          <circle cx="11" cy="9" r="2.2" fill="currentColor" />
-          <circle cx="21" cy="16" r="2.2" fill="currentColor" />
-        </svg>
-        <span>zchord</span>
-      </Link>
-    </header>
-  );
 }
 
 export default function Landing() {
@@ -84,19 +64,25 @@ export default function Landing() {
 
   return (
     <div className="app-shell app-shell--landing">
-      <SiteHeader />
-
       <main className="landing-main">
         <div className="landing-console">
+          <h1 className="landing-title">
+            <svg className="brand-mark" viewBox="0 0 28 28" aria-hidden="true" fill="none">
+              <path
+                d="M6 4v20M11 4v20M16 4v20M21 4v20M4 9h20M4 16h20"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
+              <circle cx="11" cy="9" r="2.2" fill="currentColor" />
+              <circle cx="21" cy="16" r="2.2" fill="currentColor" />
+            </svg>
+            zchord
+          </h1>
+
           <div className="youtube-controls">
             <form className="landing-search" onSubmit={submitSearch} role="search">
-              <svg className="search-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none">
-                <circle cx="11" cy="11" r="6.5" stroke="currentColor" strokeWidth="1.7" />
-                <path d="m16 16 4 4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-              </svg>
-              <label className="sr-only" htmlFor="song-search">
-                Song name or YouTube link
-              </label>
+              <label className="sr-only" htmlFor="song-search">Song name or YouTube link</label>
               <input
                 ref={searchRef}
                 id="song-search"
@@ -107,14 +93,18 @@ export default function Landing() {
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
               />
+              <AudioDropzone onUploaded={openSong} />
               <button
                 ref={triggerRef}
-                className="button-primary"
+                className="icon-button icon-button--primary"
                 type="submit"
                 disabled={pending}
                 aria-label="Find on YouTube"
               >
-                Find
+                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                  <circle cx="11" cy="11" r="6.5" />
+                  <path d="m16 16 4 4" />
+                </svg>
               </button>
             </form>
 
@@ -128,16 +118,8 @@ export default function Landing() {
             )}
           </div>
 
-          <div className="landing-upload">
-            <AudioDropzone onUploaded={openSong} />
-          </div>
-
           {pending && <p className="pending-note mono">Starting analysis…</p>}
-          {error && (
-            <p className="error-note" role="alert">
-              {error}
-            </p>
-          )}
+          {error && <p className="error-note" role="alert">{error}</p>}
           <p className="rights-notice rights-notice--small">
             Only analyze audio you have the rights to use.
           </p>

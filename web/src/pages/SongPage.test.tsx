@@ -214,7 +214,7 @@ describe("SongPage", () => {
     audio.currentTime = 2.5;
     fireEvent.timeUpdate(audio);
 
-    expect(screen.getByRole("button", { name: "Change chord G at 0:02" })).toHaveClass("is-active");
+    expect(screen.getByRole("button", { name: "Continuation of G, beat 6" })).toHaveClass("is-active");
     expect(active).not.toHaveClass("is-active");
   });
 
@@ -255,12 +255,25 @@ describe("SongPage", () => {
     expect(screen.queryByRole("group", { name: /chord grid/i })).not.toBeInTheDocument();
   });
 
+  it("drops the diagram row and shows previous/current/next only in the Chords tab", async () => {
+    const { container } = renderSong();
+    await screen.findByRole("button", { name: "Change chord C at 0:00" });
+    expect(container.querySelector(".diagram-strip")).toBeNull();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Chords" }));
+    expect(container.querySelectorAll(".trio-slot")).toHaveLength(3);
+    expect(container.querySelector(".trio-slot.is-active")).toHaveTextContent("C");
+  });
+
   it("draws the active chord's fingering from the theory route", async () => {
     renderSong();
+    await screen.findByRole("button", { name: "Change chord C at 0:00" });
+    fireEvent.click(screen.getByRole("tab", { name: "Chords" }));
 
-    expect(await screen.findByText("3 2 0 0 0 3")).toBeInTheDocument();
-    expect(mocks.fetch).toHaveBeenCalledWith("/api/theory/voicing?chord=C");
-    expect(screen.getByRole("img", { name: /fretboard diagram for c/i })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(mocks.fetch).toHaveBeenCalledWith("/api/theory/voicing?chord=C"),
+    );
+    expect(screen.getAllByRole("img", { name: /fretboard diagram for c/i }).length).toBeGreaterThan(0);
   });
 
   it("marks every instrument except acoustic guitar as coming later", async () => {

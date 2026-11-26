@@ -6,39 +6,57 @@ const ROOTS = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
 const QUALITIES = ["", "m", "7", "maj7", "m7", "sus2", "sus4", "dim", "aug", "add9"];
 const CHORDS = ["N", ...ROOTS.flatMap((root) => QUALITIES.map((quality) => root + quality))];
 
-/** The ruler has a fixed scale so time always maps to the same horizontal distance. */
 export const PIXELS_PER_SECOND = 24;
-/** Even a one-frame chord gets enough room to show its symbol. */
 export const MIN_BLOCK_WIDTH_PX = 72;
-/** Mirrors `.timeline { gap: 2px }` in app.css. */
 export const TIMELINE_GAP_PX = 2;
+export const BEAT_CELL_WIDTH_PX = 56;
 const MONO_CHAR_WIDTH_PX = 8.2;
 const BLOCK_PADDING_PX = 16;
 
-interface ChordTimelineProps {
-  segments: ChordSegment[];
-  currentTime: number;
-  activeIndex: number;
-  bpm?: number | null;
-  editingIndex: number | null;
-  saving: boolean;
-  error: string | null;
-  onEdit: (index: number) => void;
-  onCancel: () => void;
-  onChoose: (chord: string) => void;
+export interface BeatCell {
+  beat: number;
+  time: number;
+  segmentIndex: number;
+  chord: string;
+  showChord: boolean;
 }
 
-/** Width of one rendered block, with a label-readable floor. */
+/** One cell per beat; a chord is named on its first beat, later beats stay blank. */
+export function beatCells(segments: ChordSegment[], bpm: number | null | undefined): BeatCell[] {
+  if (!bpm || bpm <= 0 || segments.length === 0) return [];
+  const beatSeconds = 60 / bpm;
+  const lastEnd = segments[segments.length - 1].end;
+  const total = Math.max(1, Math.ceil(lastEnd / beatSeconds));
+  return Array.from({ length: total }, (_, beat) => {
+    const time = beat * beatSeconds;
+    let segmentIndex = segments.findIndex((segment) => time >= segment.start && time < segment.end);
+    if (segmentIndex < 0) {
+      segmentIndex = 0;
+      for (let index = segments.length - 1; index >= 0; index -= 1) {
+        if (segments[index].start <= time) {
+          segmentIndex = index;
+          break;
+        }
+      }
+    }
+    const segment = segments[segmentIndex];
+    const firstBeat = Math.floor(segment.start / beatSeconds);
+    return {
+      beat,
+      time,
+      segmentIndex,
+      chord: segment.chord,
+      showChord: beat === firstBeat,
+    };
+  });
+}
+
 export function blockWidth(segment: ChordSegment): number {
   const byDuration = Math.max(0, segment.end - segment.start) * PIXELS_PER_SECOND;
   const byLabel = segment.chord.length * MONO_CHAR_WIDTH_PX + BLOCK_PADDING_PX;
   return Math.ceil(Math.max(MIN_BLOCK_WIDTH_PX, byDuration, byLabel));
 }
 
-/**
- * Playhead offset from the geometry the ruler actually renders: every earlier
- * block (plus its gap) and the elapsed fraction of the current block.
- */
 export function playheadOffsetPx(segments: ChordSegment[], currentTime: number): number {
   let offset = 0;
   for (const segment of segments) {
@@ -63,6 +81,19 @@ function barBoundaries(segments: ChordSegment[], bpm?: number | null): number[] 
   return times;
 }
 
+interface ChordTimelineProps {
+  segments: ChordSegment[];
+  currentTime: number;
+  activeIndex: number;
+  bpm?: number | null;
+  editingIndex: number | null;
+  saving: boolean;
+  error: string | null;
+  onEdit: (index: number) => void;
+  onCancel: () => void;
+  onChoose: (chord: string) => void;
+}
+
 export default function ChordTimeline({
   segments,
   currentTime,
@@ -76,64 +107,103 @@ export default function ChordTimeline({
   onChoose,
 }: ChordTimelineProps) {
   const timelineRef = useRef<HTMLDivElement>(null);
+  const cells = beatCells(segments, bpm);
+  const useBeatGrid = cells.length > 0;
   const widths = segments.map(blockWidth);
   const editing = editingIndex === null ? null : segments[editingIndex];
-  const bars = barBoundaries(segments, bpm);
+  const activeBeat = useBeatGrid
+    ? Math.min(cells.length - 1, Math.max(0, Math.floor(currentTime / (60 / (bpm as number)))))
+    : -1;
+  const activeElementIndex = useBeatGrid ? activeBeat : activeIndex;
+  const bars = useBeatGrid
+    ? cells.filter((cell) => cell.beat > 0 && cell.beat % 4 === 0)
+    : barBoundaries(segments, bpm).map((time) => ({ beat: 0, time, segmentIndex: 0, chord: "", showChord: false }));
 
   useEffect(() => {
     const timeline = timelineRef.current;
-    const active = timeline?.children[activeIndex] as HTMLElement | undefined;
-    if (!timeline || !active || activeIndex < 0) return;
+    const active = timeline?.children[activeElementIndex] as HTMLElement | undefined;
+    if (!timeline || !active || activeElementIndex < 0) return;
     const left = active.offsetLeft + active.offsetWidth / 2 - timeline.clientWidth / 2;
     if (typeof timeline.scrollTo === "function") {
       timeline.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
     } else {
       timeline.scrollLeft = Math.max(0, left);
     }
-  }, [activeIndex, segments.length]);
+  }, [activeElementIndex, segments.length]);
+
+  const playheadLeft = useBeatGrid
+    ? activeBeat * (BEAT_CELL_WIDTH_PX + TIMELINE_GAP_PX) +
+      (Math.min(1, Math.max(0, currentTime / (60 / (bpm as number)) - activeBeat))) *
+        BEAT_CELL_WIDTH_PX
+    : playheadOffsetPx(segments, currentTime);
 
   return (
     <div className="timeline-wrap">
       <div
         ref={timelineRef}
-        className="timeline"
+        className={`timeline${useBeatGrid ? " timeline--beats" : ""}`}
         role="group"
         aria-label="Chord timeline"
         tabIndex={0}
       >
-        {segments.map((segment, index) => (
-          <button
-            key={`${segment.start}-${index}`}
-            type="button"
-            className={[
-              "chord-block",
-              index === activeIndex ? "is-active" : "",
-              index === editingIndex ? "is-editing" : "",
-            ]
-              .filter(Boolean)
-              .join(" ")}
-            style={{ width: `${widths[index]}px`, flex: `0 0 ${widths[index]}px` }}
-            aria-label={`Change chord ${segment.chord} at ${formatTime(segment.start)}`}
-            aria-current={index === activeIndex ? "true" : undefined}
-            onClick={() => onEdit(index)}
-          >
-            {segment.chord}
-          </button>
-        ))}
-        {bars.map((time) => (
+        {useBeatGrid
+          ? cells.map((cell) => (
+              <button
+                key={cell.beat}
+                type="button"
+                className={[
+                  "beat-cell",
+                  cell.beat === activeBeat ? "is-active" : "",
+                  cell.beat % 4 === 0 ? "is-bar-start" : "",
+                  cell.segmentIndex === editingIndex ? "is-editing" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                style={{ flex: `0 0 ${BEAT_CELL_WIDTH_PX}px` }}
+                aria-label={
+                  cell.showChord
+                    ? `Change chord ${cell.chord} at ${formatTime(cell.time)}`
+                    : `Continuation of ${cell.chord}, beat ${cell.beat + 1}`
+                }
+                aria-current={cell.beat === activeBeat ? "true" : undefined}
+                onClick={() => onEdit(cell.segmentIndex)}
+              >
+                {cell.showChord ? cell.chord : ""}
+              </button>
+            ))
+          : segments.map((segment, index) => (
+              <button
+                key={`${segment.start}-${index}`}
+                type="button"
+                className={[
+                  "chord-block",
+                  index === activeIndex ? "is-active" : "",
+                  index === editingIndex ? "is-editing" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                style={{ width: `${widths[index]}px`, flex: `0 0 ${widths[index]}px` }}
+                aria-label={`Change chord ${segment.chord} at ${formatTime(segment.start)}`}
+                aria-current={index === activeIndex ? "true" : undefined}
+                onClick={() => onEdit(index)}
+              >
+                {segment.chord}
+              </button>
+            ))}
+        {bars.map((bar) => (
           <span
-            key={time}
+            key={useBeatGrid ? `beat-${bar.beat}` : `time-${bar.time}`}
             className="bar-line"
-            style={{ left: `${playheadOffsetPx(segments, time)}px` }}
+            style={{
+              left: useBeatGrid
+                ? `${bar.beat * (BEAT_CELL_WIDTH_PX + TIMELINE_GAP_PX) - TIMELINE_GAP_PX / 2}px`
+                : `${playheadOffsetPx(segments, bar.time)}px`,
+            }}
             aria-hidden="true"
           />
         ))}
-        {activeIndex >= 0 && segments.length ? (
-          <span
-            className="playhead"
-            style={{ left: `${playheadOffsetPx(segments, currentTime)}px` }}
-            aria-hidden="true"
-          />
+        {activeElementIndex >= 0 && segments.length ? (
+          <span className="playhead" style={{ left: `${playheadLeft}px` }} aria-hidden="true" />
         ) : null}
       </div>
 

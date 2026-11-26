@@ -8,10 +8,10 @@ import FretboardDiagram from "../components/FretboardDiagram";
 import InstrumentSwitcher from "../components/InstrumentSwitcher";
 import LoadingBeat from "../components/LoadingBeat";
 import Player, { formatTime } from "../components/Player";
+import SiteHeader from "../components/SiteHeader";
 import StatusBadge from "../components/StatusBadge";
 import Waveform from "../components/Waveform";
 import type { ChordSegment, SongResponse } from "../types";
-import { SiteHeader } from "./Landing";
 
 /** Backoff for transient GET failures; three retries, then a terminal error. */
 const RETRY_DELAYS_MS = [1000, 2000, 4000];
@@ -31,17 +31,6 @@ function isNotFound(error: unknown): boolean {
     if ((error as { status?: unknown }).status === 404) return true;
   }
   return error instanceof Error && /not found/i.test(error.message);
-}
-
-function nearbyChords(segments: ChordSegment[], activeIndex: number): string[] {
-  if (!segments.length) return [];
-  const chords: string[] = [];
-  for (const index of [activeIndex - 1, activeIndex, activeIndex + 1]) {
-    if (index < 0 || index >= segments.length) continue;
-    const chord = segments[index].chord;
-    if (chords[chords.length - 1] !== chord) chords.push(chord);
-  }
-  return chords.slice(0, 3);
 }
 
 function SongShell({ children }: { children: ReactNode }) {
@@ -227,8 +216,11 @@ export default function SongPage() {
         : 0;
   }
   const displayChord = displaySegments[activeIndex]?.chord ?? "N";
-  const shapeChord = transposeChord(displayChord, -capo);
-  const diagrams = nearbyChords(displaySegments, activeIndex);
+  const trio = [
+    displaySegments[activeIndex - 1]?.chord ?? "—",
+    displayChord,
+    displaySegments[activeIndex + 1]?.chord ?? "—",
+  ];
 
   return (
     <SongShell>
@@ -278,6 +270,10 @@ export default function SongPage() {
           </div>
         </div>
 
+        <div className="instrument-bar">
+          <InstrumentSwitcher />
+        </div>
+
         <div className="song-stage" key={view}>
           {view === "wave" && (
             <>
@@ -303,9 +299,17 @@ export default function SongPage() {
             </div>
           )}
           {view === "diagrams" && (
-            <div className="diagram-focus">
-              <FretboardDiagram chord={shapeChord} />
-              <span className="mono">{displayChord === "N" ? "No chord" : `${displayChord} · ${formatTime(currentTime)}`}</span>
+            <div className="chord-trio">
+              {trio.map((chord, index) => (
+                <div className={`trio-slot${index === 1 ? " is-active" : ""}`} key={`${chord}-${index}`}>
+                  <span className="diagram-label mono">{chord}</span>
+                  {chord === "—" || chord === "N" ? (
+                    <span className="trio-empty">—</span>
+                  ) : (
+                    <FretboardDiagram chord={transposeChord(chord, -capo)} showCaption={false} />
+                  )}
+                </div>
+              ))}
             </div>
           )}
         </div>
@@ -329,19 +333,6 @@ export default function SongPage() {
           ) : (
             <p className="empty-note">No chords were detected for this recording.</p>
           )}
-        </section>
-
-        <section className="diagram-strip" aria-label="Nearby chord fingerings">
-          {diagrams.map((chord, index) => {
-            const shape = transposeChord(chord, -capo);
-            return (
-              <div className={`diagram-card${chord === displayChord ? " is-active" : ""}`} key={`${chord}-${index}`}>
-                <span className="diagram-label mono">{chord}</span>
-                <FretboardDiagram chord={shape} showCaption={chord === displayChord} />
-              </div>
-            );
-          })}
-          <InstrumentSwitcher />
         </section>
       </div>
     </SongShell>

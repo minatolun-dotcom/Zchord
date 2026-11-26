@@ -2,7 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChordSegment } from "../types";
-import ChordTimeline, { TIMELINE_GAP_PX } from "./ChordTimeline";
+import ChordTimeline, { TIMELINE_GAP_PX, beatCells } from "./ChordTimeline";
 
 const SEGMENT_COUNT = 64; // a three-minute song produces far more than this
 const CHORDS = ["C", "G", "Am", "F"];
@@ -38,6 +38,23 @@ function renderTimeline(currentTime: number, activeIndex: number, bpm?: number) 
     />,
   );
 }
+
+describe("beatCells", () => {
+  it("shows a chord only on the first beat of its run", () => {
+    const cells = beatCells(
+      [
+        { start: 0, end: 2, chord: "C", confidence: 0.9 },
+        { start: 2, end: 4, chord: "G", confidence: 0.8 },
+      ],
+      120,
+    );
+    expect(cells).toHaveLength(8);
+    expect(cells.filter((cell) => cell.showChord).map((cell) => cell.chord)).toEqual(["C", "G"]);
+    expect(cells[0].beat).toBe(0);
+    expect(cells[4].beat).toBe(4);
+    expect(cells[1].segmentIndex).toBe(0);
+  });
+});
 
 afterEach(() => cleanup());
 
@@ -77,6 +94,30 @@ describe("ChordTimeline", () => {
     const playhead = container.querySelector<HTMLElement>(".playhead");
     expect(playhead).not.toBeNull();
     expect(px(playhead!.style.left)).toBeCloseTo(expectedLeft, 5);
+  });
+
+  it("renders one cell per beat and blanks continuation beats", () => {
+    render(
+      <ChordTimeline
+        segments={[
+          { start: 0, end: 2, chord: "C", confidence: 0.9 },
+          { start: 2, end: 4, chord: "G", confidence: 0.8 },
+        ]}
+        currentTime={0.25}
+        activeIndex={0}
+        bpm={120}
+        editingIndex={null}
+        saving={false}
+        error={null}
+        onEdit={vi.fn()}
+        onCancel={vi.fn()}
+        onChoose={vi.fn()}
+      />,
+    );
+    const cells = screen.getAllByRole("button", { name: /^(Change|Continuation)/ });
+    expect(cells).toHaveLength(8);
+    expect(cells.filter((cell) => cell.textContent === "C" || cell.textContent === "G")).toHaveLength(2);
+    expect(cells[1].textContent).toBe("");
   });
 
   it("draws bar separators from the song tempo", () => {

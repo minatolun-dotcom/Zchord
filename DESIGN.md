@@ -90,10 +90,11 @@ line and ellipsized rather than wrapped.
 
 ## Landing
 
-A single centered search field accepts a song name or a pasted YouTube link; a "Find" action either
-starts analysis of a link or opens the result picker. Beneath it sits one quiet upload control that
-also accepts drag and drop. No hero copy, no specimen diagrams, no explanatory panels. A single
-muted rights line is the only supporting text.
+A large centred `zchord` title sits above one compact search field. That field holds icon-only
+upload and find buttons on either side of the input: upload accepts click or drag-and-drop, find
+either starts a pasted link or opens the result picker. No header, hero copy, specimen diagrams or
+explanatory panels. A single muted rights line is the only supporting text. Hovering the field and
+its buttons gives a small, immediate lift.
 
 ## Song console
 
