@@ -9,7 +9,6 @@ export const MUSIC_FACTS = [
 ];
 
 export default function LoadingBeat() {
-  const fact = MUSIC_FACTS[Math.floor(Date.now() / 8000) % MUSIC_FACTS.length];
   return (
     <div className="loading-beat" data-testid="loading-beat">
       <div className="beat-orbit" aria-hidden="true">
@@ -17,7 +16,11 @@ export default function LoadingBeat() {
         <span className="beat-dot" />
         <span className="beat-dot" />
       </div>
-      <p className="loading-fact">{fact}</p>
     </div>
   );
+}
+
+export function MusicQuote() {
+  const fact = MUSIC_FACTS[Math.floor(Date.now() / 8000) % MUSIC_FACTS.length];
+  return <blockquote className="music-quote">“{fact}”</blockquote>;
 }

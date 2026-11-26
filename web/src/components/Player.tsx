@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export function formatTime(seconds: number): string {
   const whole = Math.max(0, Math.floor(seconds));
@@ -70,6 +70,47 @@ export default function Player({ songId, duration, onTimeChange }: PlayerProps) 
     setLooping(next);
     if (audioRef.current) audioRef.current.loop = next;
   }
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(target.tagName) ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const element = audioRef.current;
+      if (!element) return;
+      switch (event.key) {
+        case " ":
+          event.preventDefault();
+          togglePlay();
+          break;
+        case "ArrowLeft":
+          event.preventDefault();
+          seek(-10);
+          break;
+        case "ArrowRight":
+          event.preventDefault();
+          seek(10);
+          break;
+        case "ArrowUp":
+          event.preventDefault();
+          element.volume = Math.min(1, Math.round((element.volume + 0.1) * 10) / 10);
+          break;
+        case "ArrowDown":
+          event.preventDefault();
+          element.volume = Math.max(0, Math.round((element.volume - 0.1) * 10) / 10);
+          break;
+        default:
+          break;
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
 
   const total = duration && duration > 0 ? duration : 0;
 

@@ -1519,11 +1519,15 @@ body {
   animation-delay: 300ms;
 }
 
-.loading-fact {
-  max-width: 54ch;
-  margin: 0;
+.music-quote {
+  max-width: 60ch;
+  margin: var(--space-5) auto 0;
+  padding: 0;
+  border: 0;
   color: var(--ink-soft);
-  font-size: 0.9rem;
+  font-family: "Times New Roman", Times, serif;
+  font-style: italic;
+  font-size: 1rem;
   text-align: center;
   text-wrap: pretty;
 }
@@ -1719,6 +1723,8 @@ body {
 }
 
 .beat-cell {
+  position: relative;
+  z-index: 1;
   flex: 0 0 auto;
   height: 56px;
   padding: 0;
@@ -1729,8 +1735,19 @@ body {
   font-family: var(--font-mono);
   font-weight: 700;
   font-size: 1rem;
-  transition: transform 150ms var(--ease-out), background-color 150ms var(--ease-out),
-    color 150ms var(--ease-out);
+  transition: color 150ms var(--ease-out);
+}
+
+.beat-highlight {
+  position: absolute;
+  z-index: 0;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  transition: transform 160ms linear;
+  pointer-events: none;
 }
 
 .beat-cell.is-bar-start {
@@ -1742,10 +1759,7 @@ body {
 }
 
 .beat-cell.is-active {
-  background: var(--accent);
   color: var(--on-accent);
-  transform: scale(1.06);
-  box-shadow: 0 0 18px -6px var(--accent);
 }
 
 .chord-trio {

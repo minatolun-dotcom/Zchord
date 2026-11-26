@@ -6,7 +6,7 @@ import { transposeChord } from "../chords";
 import ChordTimeline from "../components/ChordTimeline";
 import FretboardDiagram from "../components/FretboardDiagram";
 import InstrumentSwitcher from "../components/InstrumentSwitcher";
-import LoadingBeat from "../components/LoadingBeat";
+import LoadingBeat, { MusicQuote } from "../components/LoadingBeat";
 import Player, { formatTime } from "../components/Player";
 import SiteHeader from "../components/SiteHeader";
 import StatusBadge from "../components/StatusBadge";
@@ -191,6 +191,7 @@ export default function SongPage() {
           </p>
           <LoadingBeat />
           {status ? <StatusBadge status={status} /> : <p className="pending-note mono">Looking for the song…</p>}
+          <MusicQuote />
         </div>
       </SongShell>
     );
@@ -216,6 +217,8 @@ export default function SongPage() {
         : 0;
   }
   const displayChord = displaySegments[activeIndex]?.chord ?? "N";
+  const baseKey = segments.find((segment) => segment.chord !== "N")?.chord ?? "C";
+  const keyLabel = transposeChord(baseKey, transpose);
   const trio = [
     displaySegments[activeIndex - 1]?.chord ?? "—",
     displayChord,
@@ -259,7 +262,7 @@ export default function SongPage() {
           <div className="key-group">
             <span className="key-label">Key</span>
             <button type="button" aria-label="Transpose down" onClick={() => setTranspose((value) => Math.max(-12, value - 1))}>−</button>
-            <strong className="mono">{transpose > 0 ? `+${transpose}` : transpose}</strong>
+            <strong className="mono" data-testid="key-label">{keyLabel}</strong>
             <button type="button" aria-label="Transpose up" onClick={() => setTranspose((value) => Math.min(12, value + 1))}>+</button>
           </div>
           <div className="key-group">

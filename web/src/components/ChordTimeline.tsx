@@ -202,6 +202,16 @@ export default function ChordTimeline({
             aria-hidden="true"
           />
         ))}
+        {useBeatGrid && activeBeat >= 0 ? (
+          <span
+            className="beat-highlight"
+            style={{
+              width: `${BEAT_CELL_WIDTH_PX}px`,
+              transform: `translateX(${activeBeat * (BEAT_CELL_WIDTH_PX + TIMELINE_GAP_PX)}px)`,
+            }}
+            aria-hidden="true"
+          />
+        ) : null}
         {activeElementIndex >= 0 && segments.length ? (
           <span className="playhead" style={{ left: `${playheadLeft}px` }} aria-hidden="true" />
         ) : null}

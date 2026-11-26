@@ -110,7 +110,7 @@ describe("SongPage", () => {
     expect(mocks.getSong).toHaveBeenCalledTimes(1);
     expect(screen.getByText(/preparing your song/i)).toBeInTheDocument();
     expect(screen.getByTestId("loading-beat")).toBeInTheDocument();
-    expect(MUSIC_FACTS.some((fact) => screen.queryByText(fact) !== null)).toBe(true);
+    expect(MUSIC_FACTS.some((fact) => screen.queryByText(`“${fact}”`) !== null)).toBe(true);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1000);
@@ -229,6 +229,17 @@ describe("SongPage", () => {
     expect(rail).not.toBeNull();
     expect(stage.compareDocumentPosition(transport) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(transport.compareDocumentPosition(rail) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("shows a musical key instead of a transpose number", async () => {
+    renderSong();
+    await screen.findByRole("button", { name: "Change chord C at 0:00" });
+    const label = screen.getByTestId("key-label");
+    expect(label).toHaveTextContent("C");
+    expect(label).not.toHaveTextContent("0");
+
+    fireEvent.click(screen.getByRole("button", { name: /transpose up/i }));
+    expect(await screen.findByTestId("key-label")).toHaveTextContent("C#");
   });
 
   it("transposes chords and applies the capo on top", async () => {

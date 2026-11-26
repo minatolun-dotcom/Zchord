@@ -128,4 +128,30 @@ describe("ChordTimeline", () => {
     const positions = Array.from(lines).map((line) => px((line as HTMLElement).style.left));
     expect(positions[0]).toBeGreaterThan(0);
   });
+
+  it("glides the active highlight between beats instead of jumping", () => {
+    const props = {
+      segments: [
+        { start: 0, end: 2, chord: "C", confidence: 0.9 },
+        { start: 2, end: 4, chord: "G", confidence: 0.8 },
+      ],
+      activeIndex: 0,
+      bpm: 120,
+      editingIndex: null,
+      saving: false,
+      error: null,
+      onEdit: vi.fn(),
+      onCancel: vi.fn(),
+      onChoose: vi.fn(),
+    };
+    const { container, rerender } = render(
+      <ChordTimeline {...props} currentTime={0} />,
+    );
+    const highlight = container.querySelector<HTMLElement>(".beat-highlight");
+    expect(highlight).not.toBeNull();
+    expect(highlight!.style.transform).toContain("0px");
+
+    rerender(<ChordTimeline {...props} currentTime={1.25} />);
+    expect(highlight!.style.transform).toContain("116px");
+  });
 });
