@@ -80,4 +80,18 @@ install_benchmark() {
 }
 install_benchmark
 
+# Primary runnable benchmark: GuitarSet 1.1.0 (CC BY 4.0 audio + annotations).
+# Opt-in because both Zenodo archives are large; SHA-256 verification and the
+# JAMS/WAV pairing live in server/benchmark_v2.py (single source of truth).
+# This block is additive: the Isophonics steps above are unchanged.
+if [ "${REA_GUITARSET_DOWNLOAD:-0}" = "1" ]; then
+    echo "Installing GuitarSet evaluation data (opt-in)..."
+    if ! .venv/bin/python -c 'from server.benchmark_v2 import ensure_guitarset; ensure_guitarset()'; then
+        echo "GuitarSet unavailable: download or SHA-256 verification failed." >&2
+        echo "The v2 report will mark GuitarSet as blocked; rerun setup with network access." >&2
+    fi
+else
+    echo "GuitarSet skipped (set REA_GUITARSET_DOWNLOAD=1 to download it)."
+fi
+
 echo "Setup complete. Run 'npm run dev' to start the backend (:8000) and frontend (:5173)."

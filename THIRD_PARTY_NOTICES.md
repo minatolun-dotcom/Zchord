@@ -25,6 +25,38 @@
 - Installed locally by `scripts/setup.sh` into `data/benchmark/annotations/`; this
   directory is gitignored and is absent until a successful download.
 
+## Evaluation data and audio — GuitarSet 1.1.0 (primary v2 benchmark)
+
+- Publisher: Music and Audio Research Lab (NYU) and C4DM (Queen Mary); Zenodo
+  record <https://zenodo.org/records/3371780>, DOI `10.5281/zenodo.3371780`,
+  first-party repository <https://github.com/marl/GuitarSet>.
+- Rights/license: **CC BY 4.0 for both annotations and audio** (verified from the
+  Zenodo record's `license.id: cc-by-4.0`). Repository code is MIT. Attribution
+  is recorded here; the archives are downloaded locally and are not bundled in
+  app releases.
+- Citation: Xi, Bittner, Pauwels, Ye & Bello, "GuitarSet: A Dataset for Guitar
+  Transcription", ISMIR 2018. Dataset version 1.1.0 adds global key annotation
+  to every JAMS file; only global key ground truth is scored by the benchmark.
+- Files used: `annotation.zip` (39,132,574 bytes, 360 JAMS files) and
+  `audio_mono-mic.zip` (656,927,981 bytes, 360 `_mic.wav` recordings). Zenodo
+  publishes MD5 for these archives (`b39b78e63d3446f2e54ddb7a54df9b10` and
+  `275966d6610ac34999b58426beb119c3` respectively).
+- Pinned SHA-256 (enforced by `server/benchmark_v2.ensure_guitarset()` before
+  extraction; also the single source of truth for `scripts/setup.sh`):
+  - `annotation.zip`: `8daa02e6417ccca1685feb44b135e95928ad7037e5032ecb326b5791856fda99`
+    (computed locally from the downloaded Zenodo archive on 2026-11-26).
+  - `audio_mono-mic.zip`: `237cdc58353d25c3c9683f4565a0f1cf2db30a9051abca545a919f8f1296dc28`
+    (from a published `SHA256SUMS` for byte-identical copies of the same two
+    Zenodo files, cross-checked against Zenodo's MD5 and the mirror's Git LFS
+    SHA-256 object ids; NOT independently recomputed here because the 626 MB
+    transfer could not complete in this environment).
+- Installation is opt-in: `REA_GUITARSET_DOWNLOAD=1 scripts/setup.sh`, or
+  `python -m server.benchmark_v2` with `REA_GUITARSET_DOWNLOAD=1`. If download or
+  verification fails, `docs/accuracy-v2.md` records `blocked`; no accuracy value
+  is invented. Known annotation errata are listed on the Zenodo record.
+- Isophonics remains separate, license-unresolved and legacy-only; the section
+  above and `tests/test_benchmark.py` are unchanged.
+
 ## Runtime dependencies (not bundled into releases)
 
 Versions are pinned by `requirements.txt`, `package.json` and `web/package.json`;
