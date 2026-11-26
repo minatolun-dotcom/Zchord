@@ -44,7 +44,7 @@ function song(status: Status, overrides: Partial<SongResponse> = {}): SongRespon
 }
 
 function renderSong() {
-  render(
+  return render(
     <MemoryRouter initialEntries={["/song/" + songId]}>
       <SongPage />
     </MemoryRouter>,
@@ -140,6 +140,24 @@ describe("SongPage", () => {
 
     expect(await screen.findByText(/model exploded/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /back to start/i })).toBeInTheDocument();
+  });
+
+  it("follows the audio playhead when the song seeks", async () => {
+    const { container } = renderSong();
+    const block = await screen.findByText("0:00 C");
+    expect(block).toHaveClass("is-active");
+
+    const audio = container.querySelector("audio");
+    expect(audio).toHaveAttribute(
+      "src",
+      `/api/songs/${songId}/audio`,
+    );
+    if (!audio) throw new Error("audio element missing");
+    audio.currentTime = 2.5;
+    fireEvent.timeUpdate(audio);
+
+    expect(screen.getByText("0:02 G")).toHaveClass("is-active");
+    expect(block).not.toHaveClass("is-active");
   });
 
   it("draws the active chord's fingering from the theory route", async () => {
