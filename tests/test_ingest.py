@@ -1,5 +1,6 @@
 import json
 import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -16,6 +17,13 @@ def _isolated_data_dir(tmp_path, monkeypatch):
 
 def _stdout(text: str = "") -> SimpleNamespace:
     return SimpleNamespace(stdout=text, stderr="", returncode=0)
+
+
+def _is_ytdlp(argv: list[str]) -> bool:
+    return (
+        argv[0] == "yt-dlp"
+        or (len(argv) > 2 and argv[0] == sys.executable and argv[1:3] == ["-m", "yt_dlp"])
+    )
 
 
 def _recording_run(*, duration: str = "120"):
@@ -45,6 +53,38 @@ def test_search_youtube_parses_flat_results(monkeypatch):
     monkeypatch.setattr(ingest.subprocess, "run", lambda *a, **kw: SimpleNamespace(stdout=json.dumps({"id": "abc", "title": "Song", "channel": "Band", "duration": 228, "thumbnail": "http://t", "webpage_url": "https://www.youtube.com/watch?v=abc"}) + "\n"))
     results = ingest.search_youtube("song name")
     assert results[0].url == "https://www.youtube.com/watch?v=abc"
+
+
+def test_search_youtube_uses_active_interpreter_module(monkeypatch):
+    calls = []
+
+    def fake_run(argv, **kwargs):
+        calls.append(list(argv))
+        return SimpleNamespace(stdout="")
+
+    monkeypatch.setattr(ingest.subprocess, "run", fake_run)
+    assert ingest.search_youtube("song name") == []
+    assert calls[0][:3] == [sys.executable, "-m", "yt_dlp"]
+
+
+def test_download_youtube_uses_active_interpreter_module(monkeypatch):
+    song_id = "c" * 32
+    calls = []
+
+    def fake_run(argv, **kwargs):
+        calls.append(list(argv))
+        if argv[0] == "ffprobe":
+            return _stdout("120")
+        if argv[0] == "ffmpeg":
+            Path(argv[-1]).write_bytes(b"WAV")
+            return _stdout()
+        if _is_ytdlp(argv):
+            (ingest.DATA_DIR / song_id / "source.webm").write_bytes(b"video")
+        return _stdout()
+
+    monkeypatch.setattr(ingest.subprocess, "run", fake_run)
+    ingest.download_youtube(song_id, "https://www.youtube.com/watch?v=abc")
+    assert calls[0][:3] == [sys.executable, "-m", "yt_dlp"]
 
 
 def test_ingest_error_exposes_message():
@@ -102,7 +142,7 @@ def test_download_youtube_success(monkeypatch):
 
     def fake_run(argv, **kwargs):
         calls.append((list(argv), kwargs))
-        if argv[0] == "yt-dlp":
+        if _is_ytdlp(argv):
             src = ingest.DATA_DIR / song_id / "source.webm"
             src.parent.mkdir(parents=True, exist_ok=True)
             src.write_bytes(b"WEBM")
@@ -119,7 +159,7 @@ def test_download_youtube_success(monkeypatch):
     audio = ingest.download_youtube(song_id, "https://youtu.be/abc")
 
     assert audio == ingest.DATA_DIR / song_id / "audio.wav"
-    ytdlp = next(argv for argv, _ in calls if argv[0] == "yt-dlp")
+    ytdlp = next(argv for argv, _ in calls if _is_ytdlp(argv))
     assert "-f" in ytdlp and "bestaudio" in ytdlp
     assert "-o" in ytdlp
     assert ytdlp[-1] == "https://youtu.be/abc"
@@ -134,7 +174,7 @@ def test_download_youtube_removes_stale_source_before_download(monkeypatch):
     stale.write_bytes(b"STALE")
 
     def fake_run(argv, **kwargs):
-        if argv[0] == "yt-dlp":
+        if _is_ytdlp(argv):
             assert not stale.exists(), "stale source must be deleted before yt-dlp runs"
             (directory / "source.webm").write_bytes(b"NEW")
             return _stdout()
@@ -252,7 +292,7 @@ def test_search_youtube_uses_flat_playlist_and_timeout(monkeypatch):
     ingest.search_youtube("hello world")
 
     argv, kwargs = calls[0]
-    assert argv[1] == "ytsearch8:hello world"
+    assert "ytsearch8:hello world" in argv
     assert "--dump-json" in argv and "--flat-playlist" in argv
     assert kwargs["timeout"] == 60
     assert kwargs.get("shell") in (None, False)

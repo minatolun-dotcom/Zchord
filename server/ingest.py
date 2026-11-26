@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+import sys
 from pathlib import Path, PurePath
 
 from server.config import DATA_DIR, MAX_DURATION_SECONDS
@@ -46,6 +47,12 @@ def _validated_source_dir(src: Path) -> Path:
         raise IngestError("source must be inside DATA_DIR/<32-hex song id>")
     _validated_song_id(directory.name)
     return directory
+
+
+def _yt_dlp_argv(*args: str) -> list[str]:
+    # Run the installed module with the active interpreter: yt-dlp lives in the
+    # project venv and is not guaranteed to be on the server process's PATH.
+    return [sys.executable, "-m", "yt_dlp", *args]
 
 
 def _run(argv: list[str], *, timeout: int) -> "subprocess.CompletedProcess[str]":
@@ -105,7 +112,7 @@ def download_youtube(song_id: str, url: str) -> Path:
             old_source.unlink()
     output_template = str(directory / "source.%(ext)s")
     _run_or_raise(
-        ["yt-dlp", "-f", "bestaudio", "-o", output_template, target_url],
+        _yt_dlp_argv("-f", "bestaudio", "-o", output_template, target_url),
         timeout=DOWNLOAD_TIMEOUT,
         message=_YOUTUBE_DOWNLOAD_ERROR,
     )
@@ -161,7 +168,7 @@ def to_wav(src: Path) -> Path:
 def search_youtube(query: str) -> list[SearchResult]:
     """Search YouTube and return up to eight flat-playlist results."""
     result = _run_or_raise(
-        ["yt-dlp", f"ytsearch8:{query}", "--dump-json", "--flat-playlist"],
+        _yt_dlp_argv(f"ytsearch8:{query}", "--dump-json", "--flat-playlist"),
         timeout=SEARCH_TIMEOUT,
         message="YouTube search could not be completed",
     )
