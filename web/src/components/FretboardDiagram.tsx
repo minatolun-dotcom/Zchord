@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 
 const stringY = (index: number) => 20 + index * 24;
-const fretX = (fret: number) => 44 + (fret - 0.5) * 48;
+const nutX = 44;
+const fretWidth = 48;
+const fretX = (fret: number) => nutX + (fret - 0.5) * fretWidth;
+const INLAY_FRETS = [3, 5, 7, 9, 12];
 
 type Voicing = (number | null)[];
 
@@ -53,33 +56,62 @@ export default function FretboardDiagram({ chord }: { chord: string }) {
         ? "No chord"
         : "Finding a fingering…");
 
+  const highestFret = Math.max(
+    0,
+    ...(voicing ?? []).filter((fret): fret is number => fret !== null),
+  );
+  const lastFret = Math.max(4, highestFret);
+  const rightEdge = nutX + lastFret * fretWidth;
+  const viewBoxWidth = rightEdge + 12;
+  const maxWidth = lastFret > 4 ? Math.min(560, viewBoxWidth) : 320;
+  const inlays = INLAY_FRETS.filter((fret) => fret <= lastFret);
+
   return (
     <figure className="fretboard-panel">
       <svg
         className="fretboard"
-        viewBox="0 0 248 160"
+        viewBox={`0 0 ${viewBoxWidth} 160`}
+        style={{ maxWidth }}
         role="img"
         aria-label={`Fretboard diagram for ${chord}`}
       >
-        {[3, 5].map((fret) => (
-          <circle key={`inlay-${fret}`} cx={fretX(fret)} cy="104" r="3" className="fret-inlay" />
-        ))}
+        {inlays.flatMap((fret) =>
+          fret === 12
+            ? [86, 122].map((cy) => (
+                <circle
+                  key={`inlay-${fret}-${cy}`}
+                  cx={fretX(fret)}
+                  cy={cy}
+                  r="3"
+                  className="fret-inlay"
+                />
+              ))
+            : [
+                <circle
+                  key={`inlay-${fret}`}
+                  cx={fretX(fret)}
+                  cy="104"
+                  r="3"
+                  className="fret-inlay"
+                />,
+              ],
+        )}
         {[0, 1, 2, 3, 4, 5].map((string) => (
           <line
             key={`string-${string}`}
             x1="12"
-            x2="236"
+            x2={rightEdge}
             y1={stringY(string)}
             y2={stringY(string)}
             className="fret-string"
             strokeWidth={1.6 - string * 0.16}
           />
         ))}
-        {[0, 1, 2, 3, 4].map((fret) => (
+        {Array.from({ length: lastFret + 1 }, (_, fret) => (
           <line
             key={`fret-${fret}`}
-            x1={44 + fret * 48}
-            x2={44 + fret * 48}
+            x1={nutX + fret * fretWidth}
+            x2={nutX + fret * fretWidth}
             y1="20"
             y2="140"
             className={fret === 0 ? "fret-nut" : "fret-wire"}

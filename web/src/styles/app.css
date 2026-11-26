@@ -167,7 +167,8 @@ button {
 }
 
 .fretboard {
-  width: min(100%, 320px);
+  width: 100%;
+  max-width: 320px;
   height: auto;
 }
 
