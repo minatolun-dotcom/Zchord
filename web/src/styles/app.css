@@ -675,6 +675,7 @@ button:disabled {
   max-width: 52ch;
   color: var(--ink-soft);
   font-size: 0.9rem;
+  text-wrap: pretty;
 }
 
 .timeline-wrap {

@@ -52,7 +52,10 @@ authorized to use it, and a rights note appears wherever YouTube controls appear
 
 The approved design at `docs/superpowers/specs/2026-11-26-zchord-design.md`, a working and tested
 FastAPI backend, and a short evaluation corpus of Isophonics annotations. No user research,
-testimonials, or commercial claims exist; none may be invented.
+testimonials, or commercial claims exist; none may be invented. Accuracy is **blocked, not
+measured**: Isophonics supplies annotations but not matching audio, so no accuracy numbers may be
+claimed (`docs/accuracy.md`). Authentication, rate limits, and YouTube licensing review are
+explicitly deferred to a public release (`README.md`).
 
 ## Product Principles
 

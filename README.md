@@ -1,20 +1,39 @@
 # Zchord
 
-Local-first chord recognition web app. Drop in an audio file or a YouTube link and get a
-chord timeline with guitar fingerings. Nothing is uploaded to a third-party analysis
-service.
+Local-first chord recognition web app. Drop in an audio file or a YouTube link and get
+a chord timeline with guitar fingerings. Audio is analyzed by the backend on your own
+machine — nothing is uploaded to a third-party analysis service.
+
+## Requirements
+
+- Python 3.14 (the version this release was verified with; setup works with any
+  compatible Python 3 that can build the pinned wheels),
+- Node 26 / npm 12 (the versions verified here; setup uses the versions on `PATH`),
+- ffmpeg and ffprobe on `PATH` (verified with ffmpeg n9.1),
+- `yt-dlp` for YouTube ingest (installed into `.venv` by setup),
+- network access once, to install dependencies and optionally download the
+  benchmark annotations.
+
+If setup installs command-line tools under `~/.local/bin` (for example with
+`pip install --user`), make sure that directory is on your `PATH` before running
+setup or `npm run dev`; otherwise `ffmpeg`/`yt-dlp` will not be found.
 
 ## Setup
-
-Requires Node, npm, Python 3, and ffmpeg.
 
 ```bash
 bash scripts/setup.sh
 ```
 
-This creates `.venv/`, installs Python and npm dependencies, and prints the run
-instructions. If a Python wheel is unavailable, setup stops with an instruction to
-install a compatible Python and rerun.
+This creates `.venv/`, installs the Python dependencies from `requirements.txt`,
+installs npm dependencies for the root and `web/`, and tries to download the
+Isophonics annotation archive for evaluation. If the download fails, setup warns
+and continues without it — the app still runs. If a Python wheel is unavailable,
+setup stops with an instruction to install a compatible Python and rerun.
+
+Pinned versions verified for this release: FastAPI 0.165.0, uvicorn 0.54.0,
+NumPy 2.5.5, SciPy 1.18.1, librosa 1.0.1, soundfile 0.14.0, yt-dlp 2026.11.23,
+Pydantic 2.14.4, pytest 9.2.0; React 19, Vite 6, TypeScript 5, Vitest 3.
+Exact ranges live in `requirements.txt`, `package.json` and `web/package.json`.
 
 ## Run
 
@@ -23,11 +42,59 @@ npm run dev
 ```
 
 Starts the FastAPI backend on <http://localhost:8000> and the Vite frontend on
-<http://localhost:5173>. The backend exposes `GET /api/health`, which returns
-`{"ok": true}`.
+<http://localhost:5173> (the frontend proxies `/api` to the backend). `GET /api/health`
+returns `{"ok": true}`. Uploaded audio and generated timelines live in
+`data/songs/<32-hex-id>/` and are gitignored; nothing leaves the machine except an
+explicit YouTube download/search request you initiate.
 
 ## Test
 
 ```bash
-npm test
+.venv/bin/python -m pytest -q   # 261 tests
+npm test                        # same Python suite (root wrapper)
+npm --prefix web test -- --run  # React component/unit tests
+npm --prefix web run build      # tsc --noEmit && vite build
 ```
+
+All four gates passed at the time of writing. See
+`.superpowers/sdd/2026-11-26-zchord/task-10-report.md` for exact output.
+
+## Accuracy
+
+**Blocked — no matching audio.** Isophonics publishes chord annotations but not the
+recordings they describe, and no matching local audio is present. No accuracy numbers
+are claimed. The metrics, targets (≥80% duration-weighted accuracy, <100 ms median
+boundary error), and the exact command to run once you supply legally held matching
+audio are in `docs/accuracy.md`. Synthetic test fixtures verify the metric code; they
+are not measurements.
+
+## Rights and third-party notices
+
+Only analyze audio you are authorized to use. Prefer a file you already own; YouTube
+ingest is a convenience, not a license. YouTube thumbnails in the search picker are
+opt-in (they appear only when you open the picker) and are fetched directly from
+YouTube's image host. The design otherwise works offline with no external fonts or
+imagery. Annotation provenance and library/tool licenses are recorded in
+`THIRD_PARTY_NOTICES.md`; do not bundle the Isophonics annotations in a release.
+
+## Public-release TODOs
+
+Zchord v1 is a single-user, localhost-only tool. Before exposing it publicly:
+
+- **Authentication and per-user isolation** — there is no auth today; song ids are
+  unguessable but unauthenticated, and the API is intended for one local user.
+- **Rate limits and request-size limits** — add them at the edge/ASGI layer. Uploads
+  are capped at 50 MiB and 15 minutes, but the body is spooled before the size check;
+  search and analysis endpoints have no quotas. Subprocess timeouts are already set.
+- **Production origin policy** — CORS is pinned to the two localhost dev origins;
+  replace it with your real origin(s) and terminate HTTPS.
+- **YouTube licensing/terms review** — downloading YouTube audio and using thumbnails
+  may violate YouTube's terms in your jurisdiction; get legal review and consider a
+  licensed source before shipping.
+- **Operational hardening** — atomic/locked job writes if concurrent access is added,
+  optional rejection of non-default ports/credentials in YouTube URLs, and monitoring
+  for failed jobs and subprocess errors.
+
+None of these are required for local-first use. The security review and its deferred
+items are archived at `~/security-audit-skill/dd97224281e5c31c/run-1/`, outside this
+repository.

@@ -6,13 +6,19 @@ import type {
   SongResponse,
 } from "./types";
 
+function detailText(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value && typeof value === "object") return JSON.stringify(value);
+  return value == null ? "" : String(value);
+}
+
 async function readJson<T>(response: Response): Promise<T> {
   if (!response.ok) {
     let detail = "";
     try {
       const body: unknown = await response.json();
       if (body && typeof body === "object" && "detail" in body) {
-        detail = String((body as { detail: unknown }).detail);
+        detail = detailText((body as { detail: unknown }).detail);
       }
     } catch {
       // A non-JSON error still deserves a readable message.

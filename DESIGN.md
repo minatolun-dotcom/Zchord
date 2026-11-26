@@ -7,7 +7,7 @@ colors:
   paper-sunken: "#efe9de"
   ink: "#211d18"
   ink-soft: "#5d5549"
-  accent: "#b4542c"
+  accent: "#b14f28"
   accent-soft: "#f2e2d5"
   on-accent: "#fffaf4"
   line: "#dcd2c4"
@@ -105,9 +105,15 @@ click-away or Escape.
 
 ## Shapes
 
-Corners are small and honest: 4px on inputs and buttons, 10px on chips and small surfaces, 18px on
-the large source cards. Fretboard diagrams are drawn as real SVG — nut, inlays, strings, frets,
-and finger dots — with the same ink/accent vocabulary as the rest of the app.
+Corners are small and honest: 4px on inputs and buttons, 10px on chips and small surfaces, and
+16px on the large source cards (the `rounded.lg` token). Fretboard diagrams are drawn as real SVG —
+nut, inlays, strings, frets, and finger dots — with the same ink/accent vocabulary as the rest of
+the app.
+
+**Imagery carve-out:** the app fetches no external fonts or imagery on load. The one exception is
+the YouTube search picker's thumbnails: they are requested only after the user opens the picker,
+are opt-in, and are never used for uploaded audio or on page load. The rest of the tool remains
+fully usable offline; a blocked image request degrades to a drawn placeholder, not a broken view.
 
 ## Components
 
@@ -129,5 +135,6 @@ and finger dots — with the same ink/accent vocabulary as the rest of the app.
 - Do use space to separate ideas, and mono for anything that is a number or chord symbol.
 - Do animate only small things (hover lift, popup entrance, playhead) and honor reduced motion.
 - Don't use gray fills, generic card grids, emoji icons, or multiple accent hues.
-- Don't fetch external fonts or imagery; this tool must work offline.
+- Don't fetch external fonts or imagery on load; the only external images are the opt-in
+  YouTube picker thumbnails described in Shapes.
 - Don't invent usage claims, testimonials, or "AI magic" copy.

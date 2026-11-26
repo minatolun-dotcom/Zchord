@@ -24,3 +24,32 @@
   2010 PhD thesis.
 - Installed locally by `scripts/setup.sh` into `data/benchmark/annotations/`; this
   directory is gitignored and is absent until a successful download.
+
+## Runtime dependencies (not bundled into releases)
+
+Versions are pinned by `requirements.txt`, `package.json` and `web/package.json`;
+full license texts ship with each installed distribution (check the installed
+`*.dist-info` / `node_modules/<pkg>/LICENSE` before redistribution).
+
+- Python: FastAPI (MIT), uvicorn (BSD-3-Clause), python-multipart (Apache-2.0),
+  NumPy and SciPy (BSD-3-Clause), librosa (ISC), soundfile (BSD-3-Clause; it links
+  libsndfile, LGPL-2.1+), yt-dlp (Unlicense), Pydantic (MIT), pytest (MIT),
+  httpx (BSD-3-Clause).
+- Frontend: React and React DOM (MIT), React Router (MIT), Vite (MIT), TypeScript
+  (Apache-2.0), Vitest and Testing Library (MIT).
+- External tools invoked by subprocess, never bundled: `ffmpeg`/`ffprobe` (LGPL-2.1+
+  or GPL depending on the build — respect the build you install) and `yt-dlp`.
+
+## Recognition model
+
+There are no pretrained model weights, vendor chord dictionaries, or downloaded
+models in this project. `server/recognizer.py` computes its chord templates from
+the note sets in `server/theory.py` at import time, so no third-party model license
+applies to the recognizer itself.
+
+## YouTube content and thumbnails
+
+YouTube is a service, not a data dependency bundled with the app. Downloading audio
+and displaying search thumbnails may be subject to YouTube's terms; the app requires
+the user to initiate each request and displays a rights notice wherever YouTube
+controls appear. See the public-release TODOs in `README.md`.
