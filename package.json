@@ -7,7 +7,8 @@
     "dev": "concurrently \"npm:dev:server\" \"npm:dev:web\"",
     "dev:web": "npm --prefix web run dev",
     "dev:server": ".venv/bin/python -m uvicorn server.app:app --reload --port 8000",
-    "test": ".venv/bin/python -m pytest tests -v"
+    "test": ".venv/bin/python -m pytest tests -v",
+    "test:web": "npm --prefix web test -- --run"
   },
   "devDependencies": {
     "concurrently": "^9.2.1"
