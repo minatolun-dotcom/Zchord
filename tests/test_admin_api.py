@@ -340,3 +340,78 @@ def test_admin_compare_uses_cached_analyses_and_preserves_annotators(
     assert legacy["errors"]["wrong_root"]
     assert payload["engines"]["nnls_v2"]["segments"][1]["chord"] == "Am"
     assert {path for path in tmp_path.rglob("*")} == before  # read-only
+
+
+def test_admin_compare_one_cached_engine_still_blocks_overall(
+    client, tmp_path, monkeypatch
+):
+    """A scored engine must not hide another engine's blocked result."""
+    root = tmp_path / "guitarset"
+    wav = _write_dataset(root)
+    monkeypatch.setattr(cache, "CACHE_DIR", tmp_path / "cache")
+    monkeypatch.setattr(benchmark_v2, "GUITARSET_ROOT", root)
+    _write_cache(wav, "legacy", "1", "G")  # nnls_v2 deliberately has no cache
+
+    payload = client.get("/api/admin/compare/track1").json()
+    assert payload["status"] == "blocked"
+    assert payload["reason"] is not None
+    assert "nnls_v2" in payload["reason"]
+    assert "no cached analysis for this track" in payload["reason"]
+    assert payload["engines"]["legacy"]["status"] == "ok"
+    assert payload["engines"]["nnls_v2"]["status"] == "blocked"
+
+
+@pytest.mark.parametrize("error", [KeyError("annotations"), TypeError("bad JAMS")])
+def test_admin_compare_malformed_annotation_is_blocked_not_500(
+    client, tmp_path, monkeypatch, error
+):
+    root = tmp_path / "guitarset"
+    wav = _write_dataset(root)
+    monkeypatch.setattr(cache, "CACHE_DIR", tmp_path / "cache")
+    monkeypatch.setattr(benchmark_v2, "GUITARSET_ROOT", root)
+    _write_cache(wav, "legacy", "1", "G")
+    import server.importer as importer
+
+    def broken(path):
+        raise error
+
+    monkeypatch.setattr(importer, "import_annotations", broken)
+
+    response = client.get("/api/admin/compare/track1")
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["status"] == "blocked"
+    assert payload["annotations"] == []
+    assert payload["engines"] == {}
+    assert "no usable annotation" in payload["reason"]
+
+
+def test_admin_compare_engine_exception_is_generic_and_shape_consistent(
+    client, tmp_path, monkeypatch, caplog
+):
+    root = tmp_path / "guitarset"
+    _write_dataset(root)
+    monkeypatch.setattr(cache, "CACHE_DIR", tmp_path / "cache")
+    monkeypatch.setattr(benchmark_v2, "GUITARSET_ROOT", root)
+    # legacy stays a plain cache miss, so both blocked shapes can be compared.
+
+    secret = "/private/opencode/internal-details"
+
+    def broken_engine():
+        raise RuntimeError(f"factory exploded at {secret}")
+
+    monkeypatch.setattr(benchmark_v2, "NNLSV2Engine", broken_engine)
+
+    response = client.get("/api/admin/compare/track1")
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["status"] == "blocked"
+    assert "nnls_v2: comparison unavailable" in payload["reason"]
+    blocked = payload["engines"]["nnls_v2"]
+    cache_miss = payload["engines"]["legacy"]
+    assert set(blocked) == set(cache_miss)
+    assert blocked["engine"] and blocked["engine_version"]
+    assert blocked["segments"] == [] and blocked["timeline"] == []
+    assert blocked["metrics"] is None and blocked["errors"] == {}
+    assert secret not in json.dumps(payload)  # no internal detail escapes
+    assert secret in caplog.text  # but it is logged server-side

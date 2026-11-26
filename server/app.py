@@ -1,3 +1,4 @@
+import logging
 import os
 import re
 import secrets
@@ -29,6 +30,8 @@ from server.schemas import (
     Status,
 )
 from server.security import validate_song_id, validate_upload, validate_youtube_url
+
+logger = logging.getLogger(__name__)
 
 
 class YouTubeRequest(BaseModel):
@@ -558,8 +561,12 @@ def admin_compare(track_id: str) -> dict:
             records.extend(
                 benchmark_v2._with_global_key(import_annotations(path), path)
             )
-        except (OSError, ValueError):
-            continue  # an unreadable annotation is reported, never invented
+        except Exception:
+            # A malformed annotation can raise KeyError/TypeError as well as
+            # OSError/ValueError. Keep the diagnostic on the server and report
+            # a clean blocked response rather than a 500 with a traceback.
+            logger.warning("admin compare: unreadable annotation %s", path, exc_info=True)
+            continue
     if not records:
         reason = (
             f"no usable annotated audio for track {track_id!r}"
@@ -583,6 +590,8 @@ def admin_compare(track_id: str) -> dict:
     }
     engines: dict[str, dict] = {}
     for name, (factory, fallback_version) in factories.items():
+        engine_id = name
+        version = fallback_version
         try:
             instance = factory()
             engine_id = getattr(instance, "name", name)
@@ -638,21 +647,37 @@ def admin_compare(track_id: str) -> dict:
                     result.segments, records, predicted_key=result.key
                 ),
             }
-        except Exception as exc:
+        except Exception:
+            # Internal details belong in the server log, never in an API
+            # response available to an unauthenticated local client.
+            logger.exception("admin compare: %s engine failed", name)
             engines[name] = {
                 "status": "blocked",
-                "reason": f"comparison unavailable: {exc}",
+                "reason": "comparison unavailable",
+                "engine": engine_id,
+                "engine_version": version,
                 "segments": [],
                 "timeline": [],
                 "metrics": None,
                 "errors": {},
             }
 
-    any_scored = any(item["status"] == "ok" for item in engines.values())
+    # One blocked engine blocks the whole comparison, matching the report
+    # routes. The top-level reason names each engine's actual failure.
+    blocked = [
+        f"{name}: {item['reason']}"
+        for name, item in engines.items()
+        if item["status"] != "ok"
+    ]
+    all_ok = bool(engines) and not blocked
     return {
         "track_id": track_id,
-        "status": "ok" if any_scored else "blocked",
-        "reason": None if any_scored else "no cached analysis for this track",
+        "status": "ok" if all_ok else "blocked",
+        "reason": (
+            None
+            if all_ok
+            else "; ".join(blocked) or "no engines available for this track"
+        ),
         "annotations": annotations,
         "engines": engines,
     }
