@@ -61,3 +61,102 @@ export interface SongResponse {
   analysis: AnalysisResult | null;
   status: Status;
 }
+
+/** Read-only admin views. Blocked values stay null with a reason, never zero. */
+
+export type DatasetStatus = "ok" | "blocked" | "annotation_only";
+
+export interface AdminDataset {
+  name: string;
+  license: string;
+  commercial_ok: boolean;
+  audio_available: boolean;
+  status: DatasetStatus;
+  reason: string | null;
+  citation: string;
+  source_url: string;
+}
+
+export interface AdminMetricValue {
+  median: number | null;
+  min: number | null;
+  per_annotator: number[];
+  blocked: boolean;
+  reason: string | null;
+}
+
+export interface AdminMetricSection {
+  status: "ok" | "blocked";
+  tracks: number;
+  values: Record<string, AdminMetricValue>;
+}
+
+export interface AdminMetrics {
+  status: "ok" | "blocked";
+  reason: string | null;
+  source: string;
+  engines: string[];
+  modes: string[];
+  metrics: Record<string, Record<string, AdminMetricSection>>;
+}
+
+export interface AdminErrors {
+  status: "ok" | "blocked";
+  reason: string | null;
+  source: string;
+  buckets: string[];
+  counts: Record<string, Record<string, Record<string, number | null>>>;
+}
+
+export interface AdminCompareFrame {
+  start: number;
+  end: number;
+  predicted: string | null;
+  annotated: string | null;
+}
+
+export interface AdminCompareTimeline {
+  annotator_id: string;
+  frames: AdminCompareFrame[];
+}
+
+export interface AdminCompareMetrics {
+  root_accuracy: number | null;
+  per_annotator: Array<Record<string, number>>;
+  blocked: string[];
+  annotator_ids: string[];
+  spread: Record<string, Record<string, number>>;
+  blocked_reasons: Record<string, string>;
+}
+
+export interface AdminAnnotation {
+  track_id: string;
+  source_path: string;
+  annotator_id: string;
+  source_format: string;
+  original_label: string;
+  normalized: string;
+  segments: ChordSegment[];
+  metadata: Record<string, string>;
+  license: string;
+}
+
+export interface AdminCompareEngine {
+  status: "ok" | "blocked";
+  reason: string | null;
+  engine: string;
+  engine_version: string;
+  segments: ChordSegment[];
+  key?: string | null;
+  timeline: AdminCompareTimeline[];
+  metrics: AdminCompareMetrics | null;
+  errors: Record<string, unknown>;
+}
+
+export interface AdminCompare {
+  track_id: string;
+  status: "ok" | "blocked";
+  reason: string | null;
+  annotations: AdminAnnotation[];
+  engines: Record<string, AdminCompareEngine>;
+}

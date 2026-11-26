@@ -1889,3 +1889,246 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Admin readout ------------------------------------------------------------ */
+
+.app-shell--admin {
+  max-width: 1180px;
+}
+
+.admin-page {
+  padding-top: var(--space-2);
+}
+
+.admin-topbar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0 var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.admin-topbar h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.7rem, 3vw, 2.2rem);
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.admin-topbar p {
+  max-width: 68ch;
+  margin: var(--space-2) 0 0;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+.admin-readonly {
+  flex: 0 0 auto;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.admin-content {
+  animation: admin-rise 300ms var(--ease-out) both;
+}
+
+@keyframes admin-rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+.admin-section {
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.admin-section:last-child {
+  border-bottom: 0;
+}
+
+.admin-section h2 {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.admin-section > p {
+  max-width: 70ch;
+  margin: 0 0 var(--space-3);
+  color: var(--ink-soft);
+  font-size: 0.88rem;
+  text-wrap: pretty;
+}
+
+.admin-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.admin-table th,
+.admin-table td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.admin-table thead th {
+  background: var(--paper-sunken);
+  color: var(--ink-soft);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.admin-table tbody tr:last-child th,
+.admin-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.admin-table tbody tr:hover {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.admin-table .mono {
+  white-space: nowrap;
+}
+
+.admin-cell-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 30ch;
+}
+
+.admin-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink-soft);
+  font-size: 0.74rem;
+  white-space: nowrap;
+}
+
+.admin-status--ok {
+  border-color: var(--accent-soft);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.admin-status--blocked {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  color: color-mix(in srgb, var(--accent) 82%, var(--ink));
+}
+
+.admin-blocked {
+  color: color-mix(in srgb, var(--accent) 82%, var(--ink));
+  font-weight: 600;
+}
+
+.admin-blocked-reason {
+  display: block;
+  max-width: 38ch;
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.admin-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.admin-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.admin-field label {
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+}
+
+.admin-field input {
+  width: min(320px, 100%);
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper-sunken);
+  color: var(--ink);
+}
+
+.admin-field input:hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+}
+
+.admin-annotations h3 {
+  margin: 0 0 var(--space-2);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.admin-annotations ul {
+  margin: 0 0 var(--space-3);
+  padding-left: var(--space-3);
+  color: var(--ink-soft);
+  font-size: 0.84rem;
+}
+
+.admin-annotations li + li {
+  margin-top: var(--space-1);
+}
+
+.admin-source,
+.admin-note {
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+}
+
+.admin-note {
+  margin: var(--space-2) 0 0;
+}
+
+.admin-note a {
+  color: var(--accent);
+  text-underline-offset: 4px;
+}
+
+@media (max-width: 620px) {
+  .admin-topbar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .admin-field,
+  .admin-field input {
+    width: 100%;
+  }
+}

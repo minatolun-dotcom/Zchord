@@ -1,4 +1,8 @@
 import type {
+  AdminCompare,
+  AdminDataset,
+  AdminErrors,
+  AdminMetrics,
   AnalysisResult,
   ChordSegment,
   SearchResult,
@@ -63,5 +67,23 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ segments }),
     }).then(readJson<AnalysisResult>);
+  },
+
+  getAdminDatasets(): Promise<AdminDataset[]> {
+    return fetch("/api/admin/datasets").then(readJson<AdminDataset[]>);
+  },
+
+  getAdminMetrics(): Promise<AdminMetrics> {
+    return fetch("/api/admin/metrics").then(readJson<AdminMetrics>);
+  },
+
+  getAdminErrors(): Promise<AdminErrors> {
+    return fetch("/api/admin/errors").then(readJson<AdminErrors>);
+  },
+
+  getAdminCompare(trackId: string): Promise<AdminCompare> {
+    return fetch(`/api/admin/compare/${encodeURIComponent(trackId)}`).then(
+      readJson<AdminCompare>,
+    );
   },
 };
