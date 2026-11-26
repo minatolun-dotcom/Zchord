@@ -158,3 +158,6 @@ Error buckets: wrong_root=0, wrong_quality=0, false_extension=0, inversion=0, mi
 > GuitarSet audio and annotations were available for this run, so
 > every metric above is blocked. Run `python -m server.benchmark_v2`
 > with `REA_GUITARSET_DOWNLOAD=1` and network access to populate it.
+> On a checksum mismatch the archive is kept for inspection; recompute
+> with `sha256sum` and, for the audio zip, set
+> `REA_GUITARSET_AUDIO_SHA256` to a locally verified digest.

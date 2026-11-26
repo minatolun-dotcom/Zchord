@@ -54,6 +54,16 @@
   `python -m server.benchmark_v2` with `REA_GUITARSET_DOWNLOAD=1`. If download or
   verification fails, `docs/accuracy-v2.md` records `blocked`; no accuracy value
   is invented. Known annotation errata are listed on the Zenodo record.
+- Mismatch remediation / verified override: `ensure_guitarset()` NEVER deletes a
+  failed download. It keeps the archive at `data/guitarset/<archive>.zip` and
+  reports expected/actual digests. Because the audio digest was not recomputed
+  locally, an operator who verifies the Zenodo bytes may set
+  `REA_GUITARSET_AUDIO_SHA256=<64-hex digest>` (for example from
+  `sha256sum data/guitarset/audio_mono-mic.zip`) to replace only that pin; the
+  annotation pin and all other verification remain enforced. A wrong override
+  keeps the archive too, so no large download is lost to an unverifiable pin.
+  A partial installation (fewer than the 360 paired tracks in the release) is
+  never accepted as complete.
 - Isophonics remains separate, license-unresolved and legacy-only; the section
   above and `tests/test_benchmark.py` are unchanged.
 

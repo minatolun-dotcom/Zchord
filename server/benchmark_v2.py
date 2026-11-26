@@ -47,6 +47,12 @@ GUITARSET_SHA256: dict[str, str] = {
     "audio_mono-mic.zip": "237cdc58353d25c3c9683f4565a0f1cf2db30a9051abca545a919f8f1296dc28",
 }
 GUITARSET_ROOT: Path = ROOT / "data" / "guitarset"
+# Both Zenodo archives list 360 JAMS files / 360 mono-mic WAVs. A smaller
+# installation is partial and must never produce a headline comparison.
+GUITARSET_TRACK_COUNT = 360
+# Opt-in override for the audio pin, whose digest was not recomputed locally;
+# see THIRD_PARTY_NOTICES.md for the remediation contract.
+GUITARSET_AUDIO_SHA256_ENV = "REA_GUITARSET_AUDIO_SHA256"
 GUITARSET_ANNOTATIONS = "annotations"
 GUITARSET_AUDIO = "audio_mono-mic"
 # Both Zenodo archives contain their files at the zip root; GuitarSet's mono
@@ -86,14 +92,47 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _expected_sha256(name: str) -> str:
+    """Return the pin, with a locally verified override for the audio zip.
+
+    The annotation pin was computed from the Zenodo bytes here; the audio pin
+    came from a byte-identical mirror and was not recomputed locally (the 626 MB
+    transfer did not finish). An operator who verifies the Zenodo bytes can
+    supply their digest through ``REA_GUITARSET_AUDIO_SHA256``.
+    """
+    if name == "audio_mono-mic.zip":
+        override = os.environ.get(GUITARSET_AUDIO_SHA256_ENV, "").strip().lower()
+        if override:
+            if len(override) != 64 or any(
+                character not in "0123456789abcdef" for character in override
+            ):
+                raise GuitarSetUnavailable(
+                    f"{GUITARSET_AUDIO_SHA256_ENV} must be a 64-character "
+                    "hexadecimal SHA-256 digest"
+                )
+            return override
+    return GUITARSET_SHA256[name]
+
+
 def _verify(archive: Path, expected: str) -> None:
-    """Refuse to extract an archive whose SHA-256 does not match the pin."""
+    """Refuse to extract a mismatched archive, but keep it for inspection."""
     actual = _sha256(archive)
     if actual != expected:
-        archive.unlink(missing_ok=True)
+        if archive.name == "audio_mono-mic.zip":
+            remedy = (
+                " Recompute locally with `sha256sum " + str(archive) + "` and, if "
+                "you verified the Zenodo bytes, set " + GUITARSET_AUDIO_SHA256_ENV
+                + "=<digest> before retrying."
+            )
+        else:
+            remedy = (
+                " Recompute locally with `sha256sum " + str(archive) + "`; this pin "
+                "was verified locally, so re-download if the bytes differ."
+            )
         raise GuitarSetUnavailable(
             f"GuitarSet SHA-256 mismatch for {archive.name}: "
-            f"expected {expected}, got {actual}"
+            f"expected {expected}, got {actual}. "
+            f"The download was KEPT at {archive} for inspection." + remedy
         )
 
 
@@ -110,22 +149,28 @@ def _extract(archive: Path, target: Path) -> None:
         bundle.extractall(target)
 
 
+def _install_counts(root: Path) -> tuple[int, int, int]:
+    """Return (JAMS files, WAV files, paired tracks) for an installation."""
+    annotations = root / GUITARSET_ANNOTATIONS
+    audio = root / GUITARSET_AUDIO
+    if not annotations.is_dir() or not audio.is_dir():
+        return (0, 0, 0)
+    jams = sum(1 for path in annotations.rglob("*.jams") if path.is_file())
+    wavs = sum(1 for path in audio.rglob("*.wav") if path.is_file())
+    return (jams, wavs, len(_paired_tracks(audio, annotations)))
+
+
 def ensure_guitarset() -> Path:
     """Return the installed GuitarSet root, downloading it from Zenodo if needed.
 
-    Both archives are verified by SHA-256 before extraction. Any network,
-    checksum or archive failure raises :class:`GuitarSetUnavailable`, which the
-    report renders as ``blocked`` rather than as a benchmark number.
+    Both archives are verified by SHA-256 before extraction; the expected audio
+    digest can be overridden with ``REA_GUITARSET_AUDIO_SHA256``. A partial
+    installation is never accepted as complete. Any network, checksum or
+    archive failure raises :class:`GuitarSetUnavailable`, which the report
+    renders as ``blocked`` rather than as a benchmark number.
     """
     root = Path(GUITARSET_ROOT)
-    annotations = root / GUITARSET_ANNOTATIONS
-    audio = root / GUITARSET_AUDIO
-    if (
-        annotations.is_dir()
-        and any(annotations.rglob("*.jams"))
-        and audio.is_dir()
-        and any(audio.rglob("*.wav"))
-    ):
+    if all(count >= GUITARSET_TRACK_COUNT for count in _install_counts(root)):
         return root
 
     for name in GUITARSET_FILES:
@@ -133,13 +178,16 @@ def ensure_guitarset() -> Path:
         if not archive.is_file():
             archive.parent.mkdir(parents=True, exist_ok=True)
             _fetch(f"{GUITARSET_API_URL}/files/{name}/content", archive)
-        _verify(archive, GUITARSET_SHA256[name])
+        _verify(archive, _expected_sha256(name))
         _extract(archive, root / GUITARSET_ARCHIVE_TARGETS[name])
         archive.unlink(missing_ok=True)
 
-    if not (any(annotations.rglob("*.jams")) and any(audio.rglob("*.wav"))):
+    jams, wavs, pairs = _install_counts(root)
+    if min(jams, wavs, pairs) < GUITARSET_TRACK_COUNT:
         raise GuitarSetUnavailable(
-            "GuitarSet archive contained no paired JAMS/WAV files"
+            f"GuitarSet installation incomplete: expected "
+            f"{GUITARSET_TRACK_COUNT} paired tracks, found {jams} JAMS, "
+            f"{wavs} WAV and {pairs} pairs"
         )
     return root
 
@@ -489,18 +537,25 @@ def render_report(results: dict[str, dict], modes: list[DisplayMode]) -> str:
                 ]
             )
             for name in METRIC_NAMES:
-                blocked = name in metrics["blocked"]
+                headline_blocked = name in metrics["blocked"]
                 spread = metrics["spread"].get(name, {})
+                # Per-annotator evidence is independent of the set-wide
+                # headline: one missing ground truth must not erase the values
+                # that other annotators/tracks actually supplied.
                 per_values = ", ".join(
-                    _format_value(row.get(name), blocked)
+                    _format_value(row[name], False)
+                    if name in row
+                    else _format_value(
+                        None, True, reasons.get(name, "no ground truth")
+                    )
                     for row in metrics["per_annotator"]
                 )
                 lines.append(
                     f"| {name} | "
-                    f"{_format_value(metrics.get(name), blocked)} | "
-                    f"{_format_value(spread.get('min'), blocked)} | "
+                    f"{_format_value(metrics.get(name), headline_blocked)} | "
+                    f"{_format_value(spread.get('min'), not spread)} | "
                     f"{per_values or '—'} | "
-                    f"{_format_value(None, blocked, reasons.get(name, ''))} |"
+                    f"{_format_value(None, headline_blocked, reasons.get(name, ''))} |"
                 )
             lines.extend(
                 [
@@ -524,6 +579,9 @@ def render_report(results: dict[str, dict], modes: list[DisplayMode]) -> str:
                 "> GuitarSet audio and annotations were available for this run, so",
                 "> every metric above is blocked. Run `python -m server.benchmark_v2`",
                 "> with `REA_GUITARSET_DOWNLOAD=1` and network access to populate it.",
+                "> On a checksum mismatch the archive is kept for inspection; recompute",
+                "> with `sha256sum` and, for the audio zip, set",
+                "> `REA_GUITARSET_AUDIO_SHA256` to a locally verified digest.",
                 "",
             ]
         )

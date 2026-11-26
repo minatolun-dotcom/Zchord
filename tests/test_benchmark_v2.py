@@ -1,7 +1,9 @@
 """Old-vs-new benchmark runner: honest tables, blocked reports, pinned download."""
 
+import hashlib
 import json
 import math
+import re
 import struct
 import wave
 from pathlib import Path
@@ -63,6 +65,25 @@ def paired_dirs(tmp_path: Path) -> tuple[Path, Path]:
         _write_wav(audio_dir / f"{name}.wav")
         _write_jams(annotation_dir / f"{name}.jams")
     return audio_dir, annotation_dir
+
+
+def _write_mixed_bass_jams(path: Path) -> None:
+    """Two annotators: one supplies a slash bass, the other does not."""
+    document = {
+        "annotations": [
+            {
+                "namespace": "chord_harte",
+                "annotation_metadata": {"annotator": {"id": "A1"}},
+                "data": [{"time": 0.0, "duration": 1.0, "value": "C:maj/E"}],
+            },
+            {
+                "namespace": "chord_harte",
+                "annotation_metadata": {"annotator": {"id": "A2"}},
+                "data": [{"time": 0.0, "duration": 1.0, "value": "C:maj"}],
+            },
+        ]
+    }
+    path.write_text(json.dumps(document), encoding="utf-8")
 
 
 class _StubEngine:
@@ -161,6 +182,31 @@ def test_missing_ground_truth_is_blocked_not_zero(
         assert "no bass or slash annotation" in metrics["blocked_reasons"]["inversion_accuracy"]
 
 
+def test_report_keeps_per_annotator_values_when_headline_blocked(
+    tmp_path: Path, stub_engines: None
+):
+    audio_dir = tmp_path / "audio"
+    annotation_dir = tmp_path / "annotations"
+    audio_dir.mkdir()
+    annotation_dir.mkdir()
+    _write_wav(audio_dir / "track.wav")
+    _write_mixed_bass_jams(annotation_dir / "track.jams")
+
+    result = run_comparison(audio_dir, annotation_dir, tmp_path, ["advanced"])
+    metrics = result["legacy"]["modes"]["advanced"]["metrics"]
+
+    # One annotator has bass ground truth, the other does not: the headline
+    # stays blocked, but the valid annotator's value is not discarded.
+    assert metrics["inversion_accuracy"] is None
+    assert "inversion_accuracy" in metrics["blocked"]
+    assert sum("inversion_accuracy" in row for row in metrics["per_annotator"]) == 1
+
+    report = (tmp_path / "accuracy-v2.md").read_text(encoding="utf-8")
+    row = next(line for line in report.splitlines() if line.startswith("| inversion_accuracy |"))
+    assert "BLOCKED" in row
+    assert re.search(r"\d+\.\d{4}", row), row
+
+
 def test_guitarset_mic_suffix_pairs_with_jams_stem(tmp_path: Path, stub_engines: None):
     audio_dir = tmp_path / "audio"
     annotation_dir = tmp_path / "annotations"
@@ -249,15 +295,52 @@ def test_guitarset_global_key_is_ground_truth_not_inferred(tmp_path: Path):
 
 
 def test_ensure_guitarset_rejects_checksum_mismatch(monkeypatch, tmp_path: Path):
-    monkeypatch.setattr(benchmark_v2, "GUITARSET_ROOT", tmp_path / "guitarset")
+    root = tmp_path / "guitarset"
+    monkeypatch.setattr(benchmark_v2, "GUITARSET_ROOT", root)
     monkeypatch.setitem(benchmark_v2.GUITARSET_SHA256, "annotation.zip", "0" * 64)
 
     def fake_fetch(url: str, destination: Path) -> None:
         destination.write_bytes(b"not the Zenodo archive")
 
     monkeypatch.setattr(benchmark_v2, "_fetch", fake_fetch)
-    with pytest.raises(GuitarSetUnavailable, match="SHA-256"):
+    with pytest.raises(GuitarSetUnavailable, match="SHA-256") as error:
         ensure_guitarset()
+
+    # A bad pin must never silently discard a 39 MB / 626 MB download.
+    archive = root / "annotation.zip"
+    assert archive.is_file() and archive.read_bytes() == b"not the Zenodo archive"
+    assert "sha256sum" in str(error.value)
+    assert str(archive) in str(error.value)
+
+
+def test_audio_sha256_env_override_is_scoped_and_validated(monkeypatch):
+    from server.benchmark_v2 import _expected_sha256
+
+    pinned = benchmark_v2.GUITARSET_SHA256["audio_mono-mic.zip"]
+    monkeypatch.delenv("REA_GUITARSET_AUDIO_SHA256", raising=False)
+    assert _expected_sha256("audio_mono-mic.zip") == pinned
+
+    digest = "a" * 64
+    monkeypatch.setenv("REA_GUITARSET_AUDIO_SHA256", digest)
+    assert _expected_sha256("audio_mono-mic.zip") == digest
+    # The annotation pin was computed locally; the override must not touch it.
+    assert _expected_sha256("annotation.zip") == benchmark_v2.GUITARSET_SHA256["annotation.zip"]
+
+    monkeypatch.setenv("REA_GUITARSET_AUDIO_SHA256", "not-a-digest")
+    with pytest.raises(GuitarSetUnavailable, match="64-character"):
+        _expected_sha256("audio_mono-mic.zip")
+
+
+def test_verified_audio_digest_override_passes_checksum(monkeypatch, tmp_path: Path):
+    from server.benchmark_v2 import _expected_sha256, _verify
+
+    archive = tmp_path / "audio_mono-mic.zip"
+    archive.write_bytes(b"locally verified Zenodo bytes")
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    monkeypatch.setenv("REA_GUITARSET_AUDIO_SHA256", digest)
+
+    _verify(archive, _expected_sha256("audio_mono-mic.zip"))
+    assert archive.is_file()
 
 
 def test_ensure_guitarset_returns_existing_installation(monkeypatch, tmp_path: Path):
@@ -267,12 +350,34 @@ def test_ensure_guitarset_returns_existing_installation(monkeypatch, tmp_path: P
     (root / "annotations" / "track.jams").write_text("{}", encoding="utf-8")
     (root / "audio_mono-mic" / "track.wav").write_bytes(b"RIFF")
     monkeypatch.setattr(benchmark_v2, "GUITARSET_ROOT", root)
+    # A one-track fixture stands in for the 360-track release in this test.
+    monkeypatch.setattr(benchmark_v2, "GUITARSET_TRACK_COUNT", 1)
 
     def forbidden_fetch(*_args):
-        pytest.fail("an installed GuitarSet must not trigger a download")
+        pytest.fail("a complete GuitarSet must not trigger a download")
 
     monkeypatch.setattr(benchmark_v2, "_fetch", forbidden_fetch)
     assert ensure_guitarset() == root
+
+
+def test_ensure_guitarset_rejects_partial_install(monkeypatch, tmp_path: Path):
+    root = tmp_path / "guitarset"
+    (root / "annotations").mkdir(parents=True)
+    (root / "audio_mono-mic").mkdir()
+    (root / "annotations" / "track.jams").write_text("{}", encoding="utf-8")
+    (root / "audio_mono-mic" / "track.wav").write_bytes(b"RIFF")
+    monkeypatch.setattr(benchmark_v2, "GUITARSET_ROOT", root)
+
+    fetched: list[str] = []
+
+    def fake_fetch(url: str, _destination: Path) -> None:
+        fetched.append(url)
+        raise GuitarSetUnavailable("download attempted for missing tracks")
+
+    monkeypatch.setattr(benchmark_v2, "_fetch", fake_fetch)
+    with pytest.raises(GuitarSetUnavailable, match="download attempted"):
+        ensure_guitarset()
+    assert len(fetched) >= 1  # one JAMS + one WAV is not a complete install
 
 
 # --- the in-runner v2 engine adapter ---------------------------------------
