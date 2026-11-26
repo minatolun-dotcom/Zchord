@@ -146,8 +146,15 @@ def _to_float(value: Any, context: str) -> float:
         raise ValueError(f"{context}: invalid number {value!r}") from exc
 
 
-def _parse_segment(item: dict[str, Any], context: str) -> tuple[ChordSegment, str]:
-    """Return a normalized segment plus its untouched original label."""
+def _parse_segment(
+    item: dict[str, Any], context: str, default_confidence: Any = None
+) -> tuple[ChordSegment, str]:
+    """Return a normalized segment plus its untouched original label.
+
+    ``default_confidence`` is an annotation-level fallback; event-level
+    confidence always wins.  Scalars and confidence arrays are handled by the
+    callers before reaching here.
+    """
     start_value = _pick(item, _START_KEYS)
     if start_value is None:
         raise ValueError(f"{context}: missing start time")
@@ -172,6 +179,8 @@ def _parse_segment(item: dict[str, Any], context: str) -> tuple[ChordSegment, st
     confidence_value = _pick(item, _CONFIDENCE_KEYS)
     if confidence_value is None and isinstance(item.get("sandbox"), dict):
         confidence_value = _pick(item["sandbox"], _CONFIDENCE_KEYS)
+    if confidence_value is None and isinstance(default_confidence, (str, int, float)):
+        confidence_value = default_confidence
     confidence = 1.0 if confidence_value is None else _to_float(confidence_value, context)
 
     return (
@@ -229,7 +238,7 @@ def _build_records(
 
 
 def _segments_from_items(
-    items: Any, context: str
+    items: Any, context: str, default_confidence: Any = None
 ) -> tuple[list[ChordSegment], list[str]]:
     if not isinstance(items, list):
         return [], []
@@ -238,7 +247,11 @@ def _segments_from_items(
     for number, item in enumerate(items, start=1):
         if not isinstance(item, dict):
             raise ValueError(f"{context}:{number}: expected an object, got {item!r}")
-        segment, original = _parse_segment(item, f"{context}:{number}")
+        fallback = default_confidence
+        if isinstance(default_confidence, (list, tuple)):
+            index = number - 1
+            fallback = default_confidence[index] if index < len(default_confidence) else None
+        segment, original = _parse_segment(item, f"{context}:{number}", fallback)
         segments.append(segment)
         originals.append(original)
     return segments, originals
@@ -268,22 +281,32 @@ def _read_jams(path: Path) -> list[AnnotationRecord]:
         namespace = _as_str(annotation.get("namespace")).lower()
         if namespace and not namespace.startswith("chord"):
             continue  # keys, beats and sections are not chord annotations
+        metadata_node = annotation.get("annotation_metadata", {})
+        if not isinstance(metadata_node, dict):
+            metadata_node = {}
+        sandbox_node = annotation.get("sandbox", {})
+        if not isinstance(sandbox_node, dict):
+            sandbox_node = {}
+        # Annotation-level confidence applies to events without their own;
+        # a sandbox confidence list is aligned with the event order.
+        default_confidence = _pick(metadata_node, _CONFIDENCE_KEYS)
+        if default_confidence is None:
+            default_confidence = _pick(sandbox_node, _CONFIDENCE_KEYS)
         segments, originals = _segments_from_items(
-            annotation.get("data"), f"{path.name}:annotation {number}"
+            annotation.get("data"),
+            f"{path.name}:annotation {number}",
+            default_confidence,
         )
         if not segments:
             continue
         stream_metadata: dict[str, str] = {}
-        _flatten("", annotation.get("annotation_metadata", {}), stream_metadata)
+        _flatten("", metadata_node, stream_metadata)
         if namespace:
             stream_metadata["namespace"] = namespace
-        _flatten("sandbox", annotation.get("sandbox", {}), stream_metadata)
+        _flatten("sandbox", sandbox_node, stream_metadata)
         streams.append(
             (
-                _annotator_id(
-                    annotation.get("annotation_metadata", {}),
-                    f"annotator-{number}",
-                ),
+                _annotator_id(metadata_node, f"annotator-{number}"),
                 segments,
                 originals,
                 stream_metadata,
@@ -477,14 +500,24 @@ def _read_json(path: Path) -> list[AnnotationRecord]:
 
     if not isinstance(annotations, list):
         raise ValueError(f"{path.name}: 'annotations' must be a list")
-    # A bare array of chord events is one annotation; an array of objects with
-    # nested ``data``/``segments`` is a set of independent annotators.
-    segment_keys = set(_START_KEYS + _END_KEYS + _DURATION_KEYS + _LABEL_KEYS + _CONFIDENCE_KEYS)
-    if any(
+    # Nested ``data``/``segments`` wins: an annotator object may also carry
+    # annotation-level metadata such as duration, label or confidence.  Only a
+    # list whose *every* item has both a start and a label key is a bare event
+    # stream.
+    start_keys = set(_START_KEYS)
+    label_keys = set(_LABEL_KEYS)
+    nested = any(
         isinstance(item, dict)
-        and any(key in segment_keys for key in (str(field).lower() for field in item))
+        and bool({"data", "segments"} & {str(field).lower() for field in item})
         for item in annotations
-    ):
+    )
+    bare_events = not nested and all(
+        isinstance(item, dict)
+        and bool(start_keys & {str(field).lower() for field in item})
+        and bool(label_keys & {str(field).lower() for field in item})
+        for item in annotations
+    )
+    if bare_events:
         annotations = [{"data": annotations}]
 
     streams: list[Stream] = []
@@ -495,7 +528,10 @@ def _read_json(path: Path) -> list[AnnotationRecord]:
         items = annotation.get("data")
         if items is None:
             items = annotation.get("segments")
-        segments, originals = _segments_from_items(items, context)
+        annotation_confidence = _pick(annotation, _CONFIDENCE_KEYS)
+        if annotation_confidence is None and isinstance(annotation.get("sandbox"), dict):
+            annotation_confidence = _pick(annotation["sandbox"], _CONFIDENCE_KEYS)
+        segments, originals = _segments_from_items(items, context, annotation_confidence)
         if not segments:
             continue
         stream_metadata: dict[str, str] = {}

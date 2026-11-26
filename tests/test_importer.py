@@ -85,6 +85,51 @@ def test_jams_preserves_originals_metadata_and_confidence(jams_path):
     ]
 
 
+def test_jams_annotation_level_confidence_reaches_segments(tmp_path):
+    path = tmp_path / "confidence.jams"
+    path.write_text(
+        json.dumps(
+            {
+                "annotations": [
+                    {
+                        "annotation_metadata": {
+                            "annotator": {"id": "A1"},
+                            "confidence": 0.6,
+                        },
+                        "namespace": "chord_harte",
+                        "data": [
+                            {"time": 0.0, "duration": 1.0, "value": "C:maj"},
+                            {
+                                "time": 1.0,
+                                "duration": 1.0,
+                                "value": "G:maj",
+                                "confidence": 0.2,
+                            },
+                        ],
+                    },
+                    {
+                        "annotation_metadata": {"annotator": {"id": "A2"}},
+                        "namespace": "chord_harte",
+                        "sandbox": {"confidence": [0.4, 0.5]},
+                        "data": [
+                            {"time": 0.0, "duration": 1.0, "value": "D:min"},
+                            {"time": 1.0, "duration": 1.0, "value": "E:min"},
+                        ],
+                    },
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    records = import_annotations(path)
+    assert [r.annotator_id for r in records] == ["A1", "A2"]
+    # Annotation-level fallback applies where the event has no confidence;
+    # the event's own value still wins.
+    assert [s.confidence for s in records[0].segments] == [0.6, 0.2]
+    assert [s.confidence for s in records[1].segments] == [0.4, 0.5]
+
+
 def test_non_chord_jams_annotations_are_skipped(tmp_path):
     path = tmp_path / "mixed.jams"
     path.write_text(
@@ -209,6 +254,34 @@ def test_original_label_is_kept_verbatim(tmp_path):
     records = import_annotations(path)
     assert records[0].original_label == "  C:maj  "
     assert records[0].normalized == "C"
+
+
+def test_json_array_of_annotations_with_level_metadata_stays_multi_record(tmp_path):
+    path = tmp_path / "annotations.json"
+    path.write_text(
+        json.dumps(
+            [
+                {
+                    "annotator_id": "A1",
+                    "duration": 10.0,
+                    "confidence": 0.9,
+                    "data": [{"time": 0.0, "duration": 2.0, "value": "C:maj"}],
+                },
+                {
+                    "annotator_id": "A2",
+                    "label": "annotation-level metadata",
+                    "data": [{"time": 0.0, "duration": 2.0, "value": "G:min"}],
+                },
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    records = import_annotations(path)
+    assert [r.annotator_id for r in records] == ["A1", "A2"]
+    assert [r.original_label for r in records] == ["C:maj", "G:min"]
+    assert records[0].metadata["duration"] == "10.0"
+    assert records[0].metadata["confidence"] == "0.9"
 
 
 def test_unknown_extension_is_rejected(tmp_path):
