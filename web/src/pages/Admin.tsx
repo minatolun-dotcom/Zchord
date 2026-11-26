@@ -209,7 +209,9 @@ function metricRow(
 function MetricsSection() {
   const { data, loading, error } = useResource(loadMetrics);
   const rows: ReactNode[] = [];
-  if (data) {
+  // A blocked run never renders stored numbers, even if the payload contains
+  // populated cells: those cells are not measurements.
+  if (data && data.status !== "blocked") {
     const engines = data.engines.length ? data.engines : Object.keys(data.metrics);
     for (const engine of engines) {
       const byMode = data.metrics[engine] ?? {};
@@ -236,7 +238,7 @@ function MetricsSection() {
           fabricated.
         </ErrorNote>
       )}
-      {data && rows.length > 0 && (
+      {data && data.status !== "blocked" && rows.length > 0 && (
         <div className="admin-table-wrap">
           <table className="admin-table" aria-label="Model comparison">
             <thead>
@@ -254,7 +256,7 @@ function MetricsSection() {
           </table>
         </div>
       )}
-      {data && rows.length === 0 && (
+      {data && data.status !== "blocked" && rows.length === 0 && (
         <p className="empty-note">No metric tables are stored in the benchmark report.</p>
       )}
     </Section>

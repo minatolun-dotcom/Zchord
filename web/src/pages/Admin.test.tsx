@@ -186,6 +186,47 @@ const compare: AdminCompare = {
   },
 };
 
+const blockedMetricsPayload: AdminMetrics = {
+  ...metrics,
+  status: "blocked",
+  reason: "no paired GuitarSet audio for this run",
+  metrics: {
+    legacy: {
+      intermediate: {
+        status: "blocked",
+        tracks: 5,
+        values: {
+          // Deliberately populated: a blocked payload must not render these.
+          root_accuracy: metric(0.99, 0.88, [0.99, 0.88]),
+        },
+      },
+    },
+  },
+};
+
+const distributionCompare: AdminCompare = {
+  ...compare,
+  engines: {
+    legacy: {
+      ...compare.engines.legacy,
+      metrics: {
+        root_accuracy: 0.84,
+        per_annotator: [{ root_accuracy: 0.91 }, { root_accuracy: 0.77 }],
+        blocked: [],
+        annotator_ids: ["alice", "bob"],
+        spread: { root_accuracy: { min: 0.77, max: 0.91 } },
+        blocked_reasons: {},
+      },
+    },
+    nnls_v2: {
+      ...compare.engines.nnls_v2,
+      status: "blocked",
+      reason: "no cached analysis for this track",
+      timeline: [],
+    },
+  },
+};
+
 function renderAdmin() {
   return render(
     <MemoryRouter>
@@ -302,6 +343,31 @@ describe("Admin dashboard", () => {
     expect(table).toHaveTextContent(/bob/);
     expect(table).toHaveTextContent(/Am/);
     expect(mocks.getAdminCompare).toHaveBeenCalledWith("Track01");
+  });
+
+  it("never renders numbers from a top-level blocked metrics payload", async () => {
+    mocks.getAdminMetrics.mockResolvedValue(blockedMetricsPayload);
+    renderAdmin();
+    expect(await screen.findByText(/no paired GuitarSet audio for this run/i)).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: /model comparison/i })).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/0\.99/);
+    expect(document.body).not.toHaveTextContent(/0\.88/);
+  });
+
+  it("shows per-annotator distribution and a blocked compare engine", async () => {
+    mocks.getAdminCompare.mockResolvedValue(distributionCompare);
+    renderAdmin();
+    fireEvent.change(screen.getByLabelText(/track id/i), { target: { value: "Track01" } });
+    fireEvent.click(screen.getByRole("button", { name: /compare track/i }));
+
+    const distribution = await screen.findByText(/root accuracy per annotator/i);
+    expect(distribution).toHaveTextContent(/0\.91 · 0\.77/);
+    expect(distribution).toHaveTextContent(/median: 0\.84/);
+    expect(distribution).toHaveTextContent(/min: 0\.77/);
+
+    const table = screen.getByRole("table", { name: /timeline comparison/i });
+    expect(table).toHaveTextContent(/no cached analysis for this track/i);
+    expect(within(table).queryByText(/predicted: C/i)).not.toBeInTheDocument();
   });
 
   it("shows a blocked comparison reason without inventing predictions", async () => {
