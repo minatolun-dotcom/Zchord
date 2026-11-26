@@ -1,9 +1,50 @@
+import secrets
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import (
+    BackgroundTasks,
+    FastAPI,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    UploadFile,
+)
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, ConfigDict
 
+from server import ingest, jobs
 from server.config import BENCHMARK_DIR, DATA_DIR
+from server.schemas import (
+    AnalysisResult,
+    ChordSegment,
+    SearchResult,
+    SongMeta,
+    Status,
+)
+from server.security import validate_song_id, validate_upload, validate_youtube_url
+
+
+class YouTubeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    url: str
+    song_id: str | None = None
+    title: str | None = None
+
+
+class SegmentsUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    segments: list[ChordSegment]
+
+
+class SongResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    meta: SongMeta
+    analysis: AnalysisResult | None
+    status: Status
 
 
 @asynccontextmanager
@@ -23,6 +64,107 @@ app.add_middleware(
 )
 
 
+def _song_id(value: str | None) -> str:
+    if value is None:
+        return secrets.token_hex(16)
+    try:
+        return validate_song_id(value)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _validated_url(value: str) -> str:
+    try:
+        return validate_youtube_url(value)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _fail_ingest(song_id: str, exc: Exception) -> SongMeta:
+    message = exc.message if isinstance(exc, ingest.IngestError) else str(exc)
+    return jobs.fail_job(song_id, message or exc.__class__.__name__)
+
+
 @app.get("/api/health")
 def health():
     return {"ok": True}
+
+
+@app.post("/api/songs/upload", response_model=SongMeta)
+async def upload_song(
+    background_tasks: BackgroundTasks,
+    file: UploadFile | None = File(default=None),
+    song_id: str | None = Form(default=None),
+    title: str | None = Form(default=None),
+) -> SongMeta:
+    song_id = _song_id(song_id)
+    if file is None:
+        raise HTTPException(status_code=400, detail="audio file is required")
+    data = await file.read()
+    try:
+        filename = validate_upload(file.filename or "", len(data))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    meta = jobs.create_job(song_id, title or filename, "upload")
+    try:
+        wav_path = ingest.save_upload(song_id, filename, data)
+    except Exception as exc:
+        return _fail_ingest(song_id, exc)
+    background_tasks.add_task(jobs.start_job, song_id, wav_path, "upload")
+    return meta
+
+
+@app.post("/api/songs/youtube", response_model=SongMeta)
+def analyze_youtube(
+    payload: YouTubeRequest, background_tasks: BackgroundTasks
+) -> SongMeta:
+    song_id = _song_id(payload.song_id)
+    target_url = _validated_url(payload.url)
+    meta = jobs.create_job(song_id, payload.title or "YouTube audio", "youtube")
+    try:
+        wav_path = ingest.download_youtube(song_id, target_url)
+    except Exception as exc:
+        return _fail_ingest(song_id, exc)
+    background_tasks.add_task(jobs.start_job, song_id, wav_path, "youtube")
+    return meta
+
+
+@app.get("/api/youtube/search", response_model=list[SearchResult])
+def youtube_search(q: str = Query(..., min_length=1, max_length=200)) -> list[SearchResult]:
+    try:
+        return ingest.search_youtube(q)
+    except ingest.IngestError as exc:
+        raise HTTPException(status_code=400, detail=exc.message) from exc
+
+
+@app.get("/api/songs/{song_id}", response_model=SongResponse)
+def get_song(song_id: str) -> SongResponse:
+    song_id = _song_id(song_id)
+    try:
+        meta = jobs.get_song(song_id)
+    except jobs.SongNotFound as exc:
+        raise HTTPException(status_code=404, detail="Song not found") from exc
+    return SongResponse(
+        meta=meta,
+        analysis=jobs.get_analysis(song_id),
+        status=meta.status,
+    )
+
+
+@app.patch("/api/songs/{song_id}/segments", response_model=AnalysisResult)
+def patch_segments(
+    song_id: str, payload: list[ChordSegment] | SegmentsUpdate
+) -> AnalysisResult:
+    song_id = _song_id(song_id)
+    segments = payload if isinstance(payload, list) else payload.segments
+    try:
+        jobs.save_correction(song_id, segments)
+    except jobs.SongNotFound as exc:
+        raise HTTPException(status_code=404, detail="Song not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    analysis = jobs.get_analysis(song_id)
+    if analysis is None:
+        raise HTTPException(status_code=404, detail="Song not found")
+    return analysis
