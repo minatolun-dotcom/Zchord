@@ -17,6 +17,52 @@ def test_get_engine_satisfies_protocol():
     assert isinstance(get_engine(), EngineProtocol)
 
 
+def test_get_engine_selects_nnls_v2_and_it_is_working(monkeypatch, tmp_path):
+    """REA_CHORD_ENGINE=nnls_v2 (read once at import) selects a usable v2 engine.
+
+    The default stays legacy; this exercises the explicit opt-in path through
+    the production factory, not the benchmark-local comparison adapter.
+    """
+    import numpy as np
+
+    import server.benchmark_v2 as benchmark_v2
+    import server.engine as engine
+    from server.features import FeatureSet
+
+    monkeypatch.setattr(engine, "_ENGINE_NAME", "nnls_v2")
+    selected = engine.get_engine()
+
+    assert selected.name == "nnls_v2"
+    assert isinstance(selected, engine.EngineProtocol)
+    assert engine._ENGINE_FACTORIES["legacy"] is engine.LegacyEngine
+    assert engine._ENGINE_FACTORIES["nnls_v2"] is engine._nnls_v2_factory
+
+    # Stub only the heavy feature extraction/beat stages to prove the selected
+    # engine runs the real v2 stages end to end and returns a valid result.
+    wav = tmp_path / "tone.wav"
+    wav.write_bytes(b"WAV")
+    chroma = np.tile(np.eye(12)[0], (20, 1)).T
+    monkeypatch.setattr(
+        benchmark_v2,
+        "compute_features",
+        lambda _path, _config: FeatureSet(
+            chroma=chroma,
+            bass_chroma=chroma.copy(),
+            times=np.arange(20) * 0.1,
+            tuning_cents=0.0,
+            harmonic_change=np.zeros(20),
+        ),
+    )
+    monkeypatch.setattr(benchmark_v2.align, "beat_grid", lambda _path: [0.0, 0.5, 1.0])
+
+    result = selected.analyze(wav)
+
+    assert result.engine == "nnls_v2"
+    assert result.segments
+    assert result.key is not None
+    assert result.match_strength is not None
+
+
 def test_legacy_engine_wraps_recognizer_and_align(monkeypatch, tmp_path):
     """The legacy engine must call the same functions jobs.py used to call."""
     wav = tmp_path / "audio.wav"

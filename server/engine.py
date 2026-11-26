@@ -67,8 +67,22 @@ class LegacyEngine:
 # do not affect which engine new analyses use.
 _ENGINE_NAME = os.environ.get("REA_CHORD_ENGINE", "legacy")
 
+
+def _nnls_v2_factory() -> EngineProtocol:
+    """Build the opt-in v2 engine for ``REA_CHORD_ENGINE=nnls_v2``.
+
+    Imported lazily because ``server.benchmark_v2`` imports this module at
+    module load; importing it here as well would create an import cycle. The
+    v2 stages are the same already-tested ones the benchmark compares.
+    """
+    from server.benchmark_v2 import NNLSV2Engine
+
+    return NNLSV2Engine()
+
+
 _ENGINE_FACTORIES: dict[str, Callable[[], EngineProtocol]] = {
     "legacy": LegacyEngine,
+    "nnls_v2": _nnls_v2_factory,
 }
 
 
