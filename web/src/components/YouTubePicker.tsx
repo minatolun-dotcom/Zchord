@@ -22,21 +22,28 @@ function messageOf(error: unknown): string {
 export default function YouTubePicker({ initialQuery, triggerRef, onSelect, onClose }: Props) {
   const [query, setQuery] = useState(initialQuery);
   const [searched, setSearched] = useState(initialQuery);
+  const [suggested, setSuggested] = useState(true);
   const [results, setResults] = useState<SearchResult[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState("");
   const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const requestId = useRef(0);
 
   async function runSearch(term: string) {
     const q = term.trim() || "acoustic guitar";
+    const id = ++requestId.current;
     setSearched(q);
     setState("loading");
     setError("");
     try {
-      setResults(await api.searchYoutube(q));
+      const found = await api.searchYoutube(q);
+      // A slower earlier request must not overwrite a newer query's results.
+      if (id !== requestId.current) return;
+      setResults(found);
       setState("ready");
     } catch (cause) {
+      if (id !== requestId.current) return;
       setResults([]);
       setError(messageOf(cause));
       setState("error");
@@ -46,8 +53,11 @@ export default function YouTubePicker({ initialQuery, triggerRef, onSelect, onCl
   useEffect(() => {
     void runSearch(initialQuery);
     inputRef.current?.focus();
-    // Run the starter search once when the popup opens.
+    // Run the labelled starter search once when the popup opens; invalidate it on close.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => {
+      requestId.current += 1;
+    };
   }, [initialQuery]);
 
   useEffect(() => {
@@ -73,6 +83,7 @@ export default function YouTubePicker({ initialQuery, triggerRef, onSelect, onCl
         className="picker-head"
         onSubmit={(event) => {
           event.preventDefault();
+          setSuggested(false);
           void runSearch(query);
         }}
       >
@@ -103,7 +114,14 @@ export default function YouTubePicker({ initialQuery, triggerRef, onSelect, onCl
       </form>
 
       <p className="picker-caption">
-        {state === "loading" ? "Searching YouTube…" : `Results for “${searched}”`}
+        {state === "loading" ? (
+          "Searching YouTube…"
+        ) : (
+          <>
+            {suggested ? "Suggested query: " : "Results for "}
+            <span className="mono">{searched}</span>
+          </>
+        )}
       </p>
 
       {state === "error" && (

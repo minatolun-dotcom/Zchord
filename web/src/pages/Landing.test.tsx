@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Landing from "./Landing";
@@ -94,17 +94,28 @@ describe("Landing", () => {
     expect(mocks.uploadFile).toHaveBeenCalledWith(file);
   });
 
-  it("shows a rights notice beside the YouTube controls", () => {
-    render(
+  it("shows a rights notice inside the YouTube card, beside its controls", () => {
+    const { container } = render(
       <MemoryRouter>
         <Landing />
       </MemoryRouter>,
     );
 
-    const notice = screen.getByText(/rights to use/i);
-    expect(notice).toBeInTheDocument();
+    const youtubeCard = container.querySelector(".source-card--youtube");
+    expect(youtubeCard).not.toBeNull();
+    const card = within(youtubeCard as HTMLElement);
 
-    const youtubeButton = screen.getByRole("button", { name: /find on youtube/i });
-    expect(youtubeButton.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_DISCONNECTED).toBe(0);
+    const notice = card.getByText(/rights to use/i);
+    expect(notice).toBeInTheDocument();
+    expect(card.getByPlaceholderText(/youtube link/i)).toBeInTheDocument();
+    const youtubeButton = card.getByRole("button", { name: /find on youtube/i });
+    expect(youtubeButton).toBeInTheDocument();
+
+    const controls = youtubeButton.closest(".youtube-controls");
+    expect(controls).not.toBeNull();
+    expect(notice.previousElementSibling).toBe(controls);
+
+    const fileCard = container.querySelector(".source-card--file");
+    expect(fileCard).not.toContainElement(notice);
   });
 });
