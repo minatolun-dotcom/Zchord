@@ -90,6 +90,7 @@ def _fail_ingest(song_id: str, exc: Exception) -> SongMeta:
 
 
 @app.get("/api/health")
+@app.get("/health")
 def health():
     return {"ok": True}
 

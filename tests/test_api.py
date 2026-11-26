@@ -47,6 +47,10 @@ def test_health_ok(client):
     assert client.get("/api/health").json() == {"ok": True}
 
 
+def test_health_alias_ok(client):
+    assert client.get("/health").json() == {"ok": True}
+
+
 def test_schemas_forbid_extra_fields():
     with pytest.raises(ValidationError):
         ChordSegment(start=0.0, end=2.0, chord="C", confidence=0.9, unexpected=1)
