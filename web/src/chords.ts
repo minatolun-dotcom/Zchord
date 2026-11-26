@@ -14,13 +14,16 @@ export function pitchClass(symbol: string): number | null {
   return ROOT[match[1]] ?? null;
 }
 
-/** Move a chord root by whole semitones, keeping its quality (UI-side mirror of the API). */
-export function transposeChord(symbol: string, semitones: number): string {
-  if (!symbol || symbol === "N") return "N";
+function transposePart(symbol: string, semitones: number): string {
   const match = CHORD_RE.exec(symbol);
   if (!match) return symbol;
-  const [, root, quality] = match;
-  const pitch = ROOT[root];
+  const pitch = ROOT[match[1]];
   if (pitch === undefined) return symbol;
-  return PITCHES[(pitch + semitones + 120) % 12] + quality;
+  return PITCHES[(pitch + semitones + 120) % 12] + match[2];
+}
+
+/** Move a chord by semitones, transposing the bass of a slash chord too. */
+export function transposeChord(symbol: string, semitones: number): string {
+  if (!symbol || symbol === "N") return "N";
+  return symbol.split("/").map((part) => transposePart(part, semitones)).join("/");
 }

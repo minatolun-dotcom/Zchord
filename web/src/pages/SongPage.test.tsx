@@ -369,6 +369,9 @@ describe("SongPage", () => {
     expect(screen.getByText("Inversion Ab")).toBeInTheDocument();
     expect(screen.getByTestId("match-strength")).not.toHaveTextContent("%");
 
+    fireEvent.click(screen.getByRole("button", { name: /transpose up/i }));
+    expect(screen.getByText("Inversion A")).toBeInTheDocument();
+
     audio.currentTime = 4.5;
     fireEvent.timeUpdate(audio);
     expect(screen.getByTestId("match-strength")).toHaveTextContent("0.41");

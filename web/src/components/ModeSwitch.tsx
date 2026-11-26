@@ -1,4 +1,4 @@
-import { pitchClass } from "../chords";
+import { pitchClass, transposeChord } from "../chords";
 import type { ChordSegment, DisplayMode, KeyRegion } from "../types";
 
 export type { DisplayMode } from "../types";
@@ -57,7 +57,10 @@ function isMinorKey(key: string): boolean {
 function coreQuality(quality: string): string {
   if (quality.startsWith("dim")) return "dim";
   if (minorCore(quality)) return "m";
-  if (quality.startsWith("sus")) return quality.slice(0, 4);
+  // Augmented triads are not diatonic in either natural mode.
+  if (quality.startsWith("aug")) return "aug";
+  // Suspended chords have no third; judge them by their diatonic major core.
+  if (quality.startsWith("sus")) return "";
   return "";
 }
 
@@ -90,14 +93,19 @@ export function advancedChordFlags(
   segment: Pick<ChordSegment, "chord" | "bass" | "start">,
   regions?: KeyRegion[] | null,
   previousKey?: string | null,
+  semitones = 0,
 ): ChordFlags {
   const parts = splitChord(segment.chord);
   const root = parts ? pitchClass(parts.root) : null;
   const bass = segment.bass ?? parts?.bass ?? null;
   const bassPitch = bass ? pitchClass(bass) : null;
   const key = keyAt(segment.start, regions);
+  // Keep the stored spelling when untransposed; only respell when pitch actually moves.
+  const bassLabel =
+    bass && bassPitch !== null && semitones !== 0 ? transposeChord(bass, semitones) : bass;
   return {
-    inversion: bass && bassPitch !== null && root !== null && bassPitch !== root ? bass : null,
+    inversion:
+      bass && bassPitch !== null && root !== null && bassPitch !== root ? bassLabel : null,
     borrowed: Boolean(parts && key && !isDiatonic(segment.chord, key)),
     keyChange: Boolean(previousKey && key && previousKey !== key),
   };

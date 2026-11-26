@@ -161,7 +161,7 @@ export default function SongPage() {
     let previousKey: string | null = null;
     const mapped = segments.map((segment) => {
       const mappedChord = mapChordForMode(segment.chord, mode);
-      const flags = advancedChordFlags(segment, regions, previousKey);
+      const flags = advancedChordFlags(segment, regions, previousKey, transpose + capo);
       previousKey = keyAt(segment.start, regions);
       return {
         ...segment,

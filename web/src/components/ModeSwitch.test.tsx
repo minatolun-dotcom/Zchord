@@ -55,9 +55,20 @@ describe("advancedChordFlags", () => {
     expect(advancedChordFlags({ chord: "C", bass: "C", start: 1 }, regions).inversion).toBeNull();
   });
 
+  it("labels the inversion with the transposed bass", () => {
+    expect(advancedChordFlags({ chord: "C", bass: "E", start: 1 }, regions, null, 2).inversion).toBe("F#");
+    expect(advancedChordFlags({ chord: "C", bass: "C", start: 1 }, regions, null, 2).inversion).toBeNull();
+  });
+
   it("flags a borrowed chord outside the active key", () => {
     expect(advancedChordFlags({ chord: "Fm", start: 1 }, regions).borrowed).toBe(true);
     expect(advancedChordFlags({ chord: "F", start: 1 }, regions).borrowed).toBe(false);
+  });
+
+  it("judges sus by its major core and flags aug as non-diatonic", () => {
+    expect(advancedChordFlags({ chord: "Gsus4", start: 1 }, regions).borrowed).toBe(false);
+    expect(advancedChordFlags({ chord: "Gsus2", start: 1 }, regions).borrowed).toBe(false);
+    expect(advancedChordFlags({ chord: "Caug", start: 1 }, regions).borrowed).toBe(true);
   });
 
   it("uses the right triads for a minor key", () => {

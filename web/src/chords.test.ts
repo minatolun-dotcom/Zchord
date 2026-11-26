@@ -11,6 +11,11 @@ describe("transposeChord", () => {
   it("leaves silence alone", () => {
     expect(transposeChord("N", 3)).toBe("N");
   });
+
+  it("transposes the bass of a slash chord with the root", () => {
+    expect(transposeChord("C/E", 2)).toBe("D/F#");
+    expect(transposeChord("Am/G", -1)).toBe("G#m/F#");
+  });
 });
 
 describe("pitchClass", () => {
