@@ -126,11 +126,7 @@ def save_correction(song_id: str, segments: list[ChordSegment]) -> None:
     existing = get_analysis(song_id)
     if existing is None:
         raise SongNotFound(song_id)
-    corrected = AnalysisResult(
-        segments=checked,
-        instrument=existing.instrument,
-        model=existing.model,
-        bpm=existing.bpm,
-        engine=existing.engine,  # a correction is not a re-analysis
-    )
+    # A correction is not a re-analysis: copy every recorded field (engine
+    # identity, key regions, match strengths, ...) and replace only segments.
+    corrected = existing.model_copy(update={"segments": checked})
     _write(_analysis_path(song_id), corrected)

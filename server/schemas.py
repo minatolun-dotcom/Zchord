@@ -2,6 +2,8 @@ from enum import Enum
 
 from pydantic import BaseModel, ConfigDict
 
+from server.key import KeyRegion
+
 
 class Status(str, Enum):
     QUEUED = "queued"
@@ -17,6 +19,8 @@ class ChordSegment(BaseModel):
     end: float
     chord: str
     confidence: float
+    # Genuine inversion in advanced mode; absent in older stored analyses.
+    bass: str | None = None
 
 
 class SongMeta(BaseModel):
@@ -39,8 +43,16 @@ class AnalysisResult(BaseModel):
     bpm: float | None = None
     # Recorded at analysis time so a stored timeline keeps its engine identity
     # and is never silently re-analysed when the feature flag changes. Old JSON
-    # without this field still parses as the legacy engine.
+    # without these fields still parses as the legacy v1 engine.
     engine: str = "legacy"
+    engine_version: str = "1"
+    # Rich v2 evidence kept for view-time mode mapping and benchmarking. Every
+    # field defaults to None so v1 analysis files remain valid.
+    key: str | None = None
+    key_regions: list[KeyRegion] | None = None
+    # Per-segment match strengths, aligned with ``segments``. Bounded scores,
+    # never probabilities or percentages.
+    match_strength: list[float] | None = None
 
 
 class SearchResult(BaseModel):
