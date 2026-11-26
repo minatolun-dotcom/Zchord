@@ -1,10 +1,20 @@
 export type Status = "queued" | "processing" | "ready" | "failed";
+export type DisplayMode = "beginner" | "intermediate" | "advanced";
+
+export interface KeyRegion {
+  start: number;
+  end: number;
+  key: string;
+  confidence: number;
+}
 
 export interface ChordSegment {
   start: number;
   end: number;
   chord: string;
   confidence: number;
+  /** Genuine bass note in advanced mode; absent in older stored analyses. */
+  bass?: string | null;
 }
 
 export interface AnalysisResult {
@@ -12,6 +22,20 @@ export interface AnalysisResult {
   instrument: string;
   model: string;
   bpm?: number | null;
+  engine?: string;
+  engine_version?: string;
+  /** Detected key of the recording, independent of the Transpose control. */
+  key?: string | null;
+  key_regions?: KeyRegion[] | null;
+  /** Bounded scores aligned with segments; never probabilities or percentages. */
+  match_strength?: number[] | null;
+}
+
+export interface DisplaySegment extends ChordSegment {
+  simplified: boolean;
+  inversion: string | null;
+  borrowed: boolean;
+  keyChange: boolean;
 }
 
 export interface SongMeta {

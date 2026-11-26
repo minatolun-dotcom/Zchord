@@ -7,6 +7,13 @@ const ROOT: Record<string, number> = {
 
 const CHORD_RE = /^([A-G][#b]?)(.*)$/;
 
+/** Root semitone (0–11) of a chord symbol; null for silence or unreadable symbols. */
+export function pitchClass(symbol: string): number | null {
+  const match = CHORD_RE.exec(symbol);
+  if (!match) return null;
+  return ROOT[match[1]] ?? null;
+}
+
 /** Move a chord root by whole semitones, keeping its quality (UI-side mirror of the API). */
 export function transposeChord(symbol: string, semitones: number): string {
   if (!symbol || symbol === "N") return "N";

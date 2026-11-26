@@ -6,12 +6,19 @@ import { transposeChord } from "../chords";
 import ChordTimeline from "../components/ChordTimeline";
 import FretboardDiagram from "../components/FretboardDiagram";
 import InstrumentSwitcher from "../components/InstrumentSwitcher";
+import KeyBadge from "../components/KeyBadge";
 import LoadingBeat, { MusicQuote } from "../components/LoadingBeat";
+import ModeSwitch, {
+  advancedChordFlags,
+  keyAt,
+  mapChordForMode,
+} from "../components/ModeSwitch";
 import Player, { formatTime } from "../components/Player";
 import SiteHeader from "../components/SiteHeader";
 import StatusBadge from "../components/StatusBadge";
 import Waveform from "../components/Waveform";
-import type { ChordSegment, SongResponse } from "../types";
+import MatchStrength from "../components/MatchStrength";
+import type { ChordSegment, DisplayMode, DisplaySegment, SongResponse } from "../types";
 
 /** Backoff for transient GET failures; three retries, then a terminal error. */
 const RETRY_DELAYS_MS = [1000, 2000, 4000];
@@ -68,6 +75,7 @@ export default function SongPage() {
   const [saving, setSaving] = useState(false);
   const [correctionError, setCorrectionError] = useState<string | null>(null);
   const [view, setView] = useState<View>("wave");
+  const [mode, setMode] = useState<DisplayMode>("intermediate");
   const [transpose, setTranspose] = useState(0);
   const [capo, setCapo] = useState(0);
 
@@ -147,13 +155,25 @@ export default function SongPage() {
   }
 
   const bpm = song?.analysis?.bpm ?? null;
-  const displaySegments = useMemo(
-    () => segments.map((segment) => ({
-      ...segment,
-      chord: transposeChord(segment.chord, transpose + capo),
-    })),
-    [segments, transpose, capo],
-  );
+  const regions = song?.analysis?.key_regions;
+  // One stored analysis, many views: folding never re-runs recognition.
+  const displaySegments = useMemo<DisplaySegment[]>(() => {
+    let previousKey: string | null = null;
+    const mapped = segments.map((segment) => {
+      const mappedChord = mapChordForMode(segment.chord, mode);
+      const flags = advancedChordFlags(segment, regions, previousKey);
+      previousKey = keyAt(segment.start, regions);
+      return {
+        ...segment,
+        chord: transposeChord(mappedChord.chord, transpose + capo),
+        simplified: mappedChord.simplified,
+        inversion: mode === "advanced" ? flags.inversion : null,
+        borrowed: mode === "advanced" && flags.borrowed,
+        keyChange: mode === "advanced" && flags.keyChange,
+      };
+    });
+    return mapped;
+  }, [segments, regions, mode, transpose, capo]);
 
   if (missing) {
     return (
@@ -216,9 +236,11 @@ export default function SongPage() {
         ? displaySegments.length - 1
         : 0;
   }
-  const displayChord = displaySegments[activeIndex]?.chord ?? "N";
+  const activeSegment = displaySegments[activeIndex];
+  const displayChord = activeSegment?.chord ?? "N";
+  const analysis = song?.analysis;
   const baseKey = segments.find((segment) => segment.chord !== "N")?.chord ?? "C";
-  const keyLabel = transposeChord(baseKey, transpose);
+  const keyLabel = transposeChord(mapChordForMode(baseKey, mode).chord, transpose);
   const trio = [
     displaySegments[activeIndex - 1]?.chord ?? "—",
     displayChord,
@@ -258,9 +280,9 @@ export default function SongPage() {
           </div>
         </header>
 
-        <div className="key-controls" aria-label="Key and capo">
+        <div className="key-controls" aria-label="Transpose, capo and detected key">
           <div className="key-group">
-            <span className="key-label">Key</span>
+            <span className="key-label">Transpose</span>
             <button type="button" aria-label="Transpose down" onClick={() => setTranspose((value) => Math.max(-12, value - 1))}>−</button>
             <strong className="mono" data-testid="key-label">{keyLabel}</strong>
             <button type="button" aria-label="Transpose up" onClick={() => setTranspose((value) => Math.min(12, value + 1))}>+</button>
@@ -270,6 +292,26 @@ export default function SongPage() {
             <button type="button" aria-label="Capo down" onClick={() => setCapo((value) => Math.max(0, value - 1))}>−</button>
             <strong className="mono">{capo}</strong>
             <button type="button" aria-label="Capo up" onClick={() => setCapo((value) => Math.min(12, value + 1))}>+</button>
+          </div>
+          <KeyBadge keyName={analysis?.key} />
+        </div>
+
+        <div className="detail-controls">
+          <ModeSwitch mode={mode} onChange={setMode} />
+          <div className="analysis-strip" aria-label="Chord analysis detail">
+            <MatchStrength value={analysis?.match_strength?.[activeIndex]} />
+            {activeSegment?.simplified && (
+              <span className="analysis-flag">Simplified for {mode}</span>
+            )}
+            {activeSegment?.inversion && (
+              <span className="analysis-flag">Inversion {activeSegment.inversion}</span>
+            )}
+            {activeSegment?.borrowed && (
+              <span className="analysis-flag">Borrowed chord</span>
+            )}
+            {activeSegment?.keyChange && (
+              <span className="analysis-flag">Key change</span>
+            )}
           </div>
         </div>
 

@@ -294,4 +294,84 @@ describe("SongPage", () => {
     expect(screen.getByRole("button", { name: /acoustic guitar/i })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getAllByRole("button", { name: /coming later/i })).toHaveLength(5);
   });
+
+  it("renames Key to Transpose and shows detected key as a separate read-only badge", async () => {
+    mocks.getSong.mockResolvedValue({
+      ...song("ready"),
+      analysis: { ...song("ready").analysis!, key: "Am" },
+    });
+
+    renderSong();
+    await screen.findByRole("button", { name: "Change chord C at 0:00" });
+
+    expect(screen.getByText("Transpose")).toBeInTheDocument();
+    expect(screen.queryByText("Key")).not.toBeInTheDocument();
+    expect(screen.getByTestId("detected-key")).toHaveTextContent("Am");
+
+    fireEvent.click(screen.getByRole("button", { name: /transpose up/i }));
+    expect(screen.getByTestId("detected-key")).toHaveTextContent("Am");
+    expect(screen.getByTestId("key-label")).toHaveTextContent("C#");
+  });
+
+  it("maps chords by display mode from the one stored analysis", async () => {
+    mocks.getSong.mockResolvedValue({
+      ...song("ready"),
+      analysis: {
+        ...song("ready").analysis!,
+        segments: [{ start: 0, end: 2, chord: "Cmaj7", confidence: 0.9 }],
+      },
+    });
+
+    renderSong();
+    await screen.findByRole("button", { name: "Change chord Cmaj7 at 0:00" });
+    expect(screen.queryByText(/simplified/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Beginner" }));
+    expect(await screen.findByRole("button", { name: "Change chord C at 0:00" })).toBeInTheDocument();
+    expect(screen.getByText(/simplified for beginner/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Intermediate" }));
+    expect(await screen.findByRole("button", { name: "Change chord Cmaj7 at 0:00" })).toBeInTheDocument();
+    expect(mocks.getSong).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows bounded match strength and advanced evidence for the active chord", async () => {
+    mocks.getSong.mockResolvedValue({
+      ...song("ready"),
+      analysis: {
+        ...song("ready").analysis!,
+        key: "C",
+        segments: [
+          { start: 0, end: 2, chord: "C", confidence: 0.9 },
+          { start: 2, end: 4, chord: "Fm", confidence: 0.8, bass: "Ab" },
+          { start: 4, end: 6, chord: "G", confidence: 0.7 },
+        ],
+        key_regions: [
+          { start: 0, end: 3, key: "C", confidence: 0.8 },
+          { start: 3, end: 6, key: "G", confidence: 0.7 },
+        ],
+        match_strength: [0.9, 0.62, 0.41],
+      },
+    });
+
+    const { container } = renderSong();
+    await screen.findByRole("button", { name: "Change chord C at 0:00" });
+    expect(screen.getByTestId("match-strength")).toHaveTextContent("0.90");
+
+    fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
+    const audio = container.querySelector("audio");
+    if (!audio) throw new Error("audio element missing");
+    audio.currentTime = 2.5;
+    fireEvent.timeUpdate(audio);
+
+    expect(screen.getByTestId("match-strength")).toHaveTextContent("0.62");
+    expect(screen.getByText("Borrowed chord")).toBeInTheDocument();
+    expect(screen.getByText("Inversion Ab")).toBeInTheDocument();
+    expect(screen.getByTestId("match-strength")).not.toHaveTextContent("%");
+
+    audio.currentTime = 4.5;
+    fireEvent.timeUpdate(audio);
+    expect(screen.getByTestId("match-strength")).toHaveTextContent("0.41");
+    expect(screen.getByText("Key change")).toBeInTheDocument();
+  });
 });

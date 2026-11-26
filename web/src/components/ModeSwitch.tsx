@@ -1,0 +1,136 @@
+import { pitchClass } from "../chords";
+import type { ChordSegment, DisplayMode, KeyRegion } from "../types";
+
+export type { DisplayMode } from "../types";
+
+const CHORD_RE = /^([A-G][#b]?)(.*)$/;
+const INTERMEDIATE = new Set(["", "m", "7", "maj7", "m7", "sus2", "sus4", "dim", "aug"]);
+
+// Scale-degree triples for the 12 semitones; null means out of key.
+const MAJOR_TRIADS = ["", null, "m", null, "m", "", null, "", null, "m", null, "dim"];
+const MINOR_TRIADS = ["m", null, "dim", "", null, "m", null, "m", "", null, "", null];
+
+function splitChord(symbol: string): { root: string; quality: string; bass?: string } | null {
+  const [base, bass] = symbol.split("/");
+  const match = CHORD_RE.exec(base);
+  if (!match) return null;
+  return { root: match[1], quality: match[2], bass };
+}
+
+/** Map one rich stored chord to a mode's visible symbol, never re-analysing audio. */
+export function mapChordForMode(
+  symbol: string,
+  mode: DisplayMode,
+): { chord: string; simplified: boolean } {
+  if (!symbol || symbol === "N") return { chord: symbol || "N", simplified: false };
+  const parts = splitChord(symbol);
+  if (!parts) return { chord: symbol, simplified: false };
+
+  const { root, quality, bass } = parts;
+  let visibleQuality = quality;
+  let simplified = false;
+
+  if (mode === "beginner" && quality !== "" && quality !== "m") {
+    visibleQuality = quality.startsWith("dim") ? "m" : minorCore(quality) ? "m" : "";
+    simplified = true;
+  } else if (mode === "intermediate" && !INTERMEDIATE.has(quality)) {
+    visibleQuality = minorCore(quality) ? "m" : "";
+    simplified = true;
+  }
+
+  let chord = root + visibleQuality;
+  if (bass !== undefined) {
+    if (mode === "advanced") chord += `/${bass}`;
+    else simplified = true;
+  }
+  return { chord, simplified };
+}
+
+function minorCore(quality: string): boolean {
+  return quality.startsWith("m") && !quality.startsWith("maj");
+}
+
+function isMinorKey(key: string): boolean {
+  return minorCore(splitChord(key)?.quality ?? "");
+}
+
+function coreQuality(quality: string): string {
+  if (quality.startsWith("dim")) return "dim";
+  if (minorCore(quality)) return "m";
+  if (quality.startsWith("sus")) return quality.slice(0, 4);
+  return "";
+}
+
+export function keyAt(time: number, regions?: KeyRegion[] | null): string | null {
+  if (!regions?.length) return null;
+  return (
+    regions.find((region) => time >= region.start && time < region.end)?.key ?? null
+  );
+}
+
+function isDiatonic(chord: string, key: string): boolean {
+  const parts = splitChord(chord);
+  const tonic = pitchClass(key);
+  if (!parts || tonic === null) return true;
+  const root = pitchClass(parts.root);
+  if (root === null) return true;
+  const triads = isMinorKey(key) ? MINOR_TRIADS : MAJOR_TRIADS;
+  const expected = triads[(root - tonic + 12) % 12];
+  return expected !== null && coreQuality(parts.quality) === expected;
+}
+
+export interface ChordFlags {
+  inversion: string | null;
+  borrowed: boolean;
+  keyChange: boolean;
+}
+
+/** Advanced-only evidence: inversion, borrowed chord and key-change boundary. */
+export function advancedChordFlags(
+  segment: Pick<ChordSegment, "chord" | "bass" | "start">,
+  regions?: KeyRegion[] | null,
+  previousKey?: string | null,
+): ChordFlags {
+  const parts = splitChord(segment.chord);
+  const root = parts ? pitchClass(parts.root) : null;
+  const bass = segment.bass ?? parts?.bass ?? null;
+  const bassPitch = bass ? pitchClass(bass) : null;
+  const key = keyAt(segment.start, regions);
+  return {
+    inversion: bass && bassPitch !== null && root !== null && bassPitch !== root ? bass : null,
+    borrowed: Boolean(parts && key && !isDiatonic(segment.chord, key)),
+    keyChange: Boolean(previousKey && key && previousKey !== key),
+  };
+}
+
+const MODES: { id: DisplayMode; label: string; hint: string }[] = [
+  { id: "beginner", label: "Beginner", hint: "Major and minor chords only" },
+  { id: "intermediate", label: "Intermediate", hint: "Sevenths, suspensions and altered triads" },
+  { id: "advanced", label: "Advanced", hint: "Bass notes, add9, borrowed chords and key changes" },
+];
+
+export default function ModeSwitch({
+  mode,
+  onChange,
+}: {
+  mode: DisplayMode;
+  onChange: (mode: DisplayMode) => void;
+}) {
+  return (
+    <div className="mode-switch" role="group" aria-label="Chord detail">
+      <span className="mode-switch-label">Chord detail</span>
+      {MODES.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          className={mode === item.id ? "is-active" : ""}
+          aria-pressed={mode === item.id}
+          title={item.hint}
+          onClick={() => onChange(item.id)}
+        >
+          {item.label}
+        </button>
+      ))}
+    </div>
+  );
+}
