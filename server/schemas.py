@@ -37,6 +37,10 @@ class AnalysisResult(BaseModel):
     instrument: str
     model: str
     bpm: float | None = None
+    # Recorded at analysis time so a stored timeline keeps its engine identity
+    # and is never silently re-analysed when the feature flag changes. Old JSON
+    # without this field still parses as the legacy engine.
+    engine: str = "legacy"
 
 
 class SearchResult(BaseModel):

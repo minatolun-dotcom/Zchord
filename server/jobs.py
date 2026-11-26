@@ -1,16 +1,19 @@
 """Background analysis lifecycle and JSON-file persistence for songs."""
 
 import os
-import statistics
 import tempfile
 from pathlib import Path
 
-from server import align, config, recognizer
+# ``align`` and ``recognizer`` stay imported here so the existing monkeypatch-
+# based tests can still stub them; the legacy engine calls the same modules.
+from server import align, config, engine, recognizer
 from server.schemas import AnalysisResult, ChordSegment, SongMeta, Status
 from server.security import validate_song_id
 
-INSTRUMENT = "guitar"
-MODEL = "baseline"
+# Kept as aliases for callers that import these from jobs; single source of
+# truth now lives with the engine that builds the result.
+INSTRUMENT = engine.INSTRUMENT
+MODEL = engine.MODEL
 
 
 class SongNotFound(LookupError):
@@ -52,14 +55,6 @@ def _write(path: Path, model: SongMeta | AnalysisResult) -> None:
 
 def _error_text(exc: Exception) -> str:
     return str(exc) or exc.__class__.__name__
-
-
-def _bpm_from_beats(beats: list[float]) -> float | None:
-    """Estimate tempo from the median gap between consecutive beats."""
-    gaps = [later - earlier for earlier, later in zip(beats, beats[1:]) if later > earlier]
-    if not gaps:
-        return None
-    return round(60 / statistics.median(gaps), 1)
 
 
 def create_job(song_id: str, title: str, source: str) -> SongMeta:
@@ -110,15 +105,7 @@ def start_job(song_id: str, wav_path: Path, source: str) -> None:
     meta.source = source
     _write(_meta_path(song_id), meta)
     try:
-        frames = recognizer.predict_chords(Path(wav_path))
-        beats = align.beat_grid(Path(wav_path))
-        segments = align.snap_segments(frames, beats)
-        analysis = AnalysisResult(
-            segments=segments,
-            instrument=INSTRUMENT,
-            model=MODEL,
-            bpm=_bpm_from_beats(beats),
-        )
+        analysis = engine.get_engine().analyze(Path(wav_path))
     except Exception as exc:
         fail_job(song_id, _error_text(exc))
         return
@@ -144,5 +131,6 @@ def save_correction(song_id: str, segments: list[ChordSegment]) -> None:
         instrument=existing.instrument,
         model=existing.model,
         bpm=existing.bpm,
+        engine=existing.engine,  # a correction is not a re-analysis
     )
     _write(_analysis_path(song_id), corrected)

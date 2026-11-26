@@ -1,0 +1,84 @@
+"""Chord engine seam: a protocol plus a selectable factory.
+
+``REA_CHORD_ENGINE`` is read once when this module is imported (i.e. at server
+import) and applies to new analyses only. Stored analyses keep their own engine
+identity in ``AnalysisResult.engine`` and are never silently re-analysed.
+"""
+
+from __future__ import annotations
+
+import os
+import statistics
+from pathlib import Path
+from typing import Callable, Protocol, runtime_checkable
+
+from server import align, recognizer
+from server.schemas import AnalysisResult
+
+# Analysis identity recorded on every stored result.
+INSTRUMENT = "guitar"
+MODEL = "baseline"
+
+
+@runtime_checkable
+class EngineProtocol(Protocol):
+    """Minimal contract every chord engine must satisfy."""
+
+    name: str
+
+    def analyze(self, wav_path: Path) -> AnalysisResult:
+        """Analyse a mono WAV and return a persist-ready result."""
+        ...
+
+
+def _bpm_from_beats(beats: list[float]) -> float | None:
+    """Estimate tempo from the median gap between consecutive beats."""
+    gaps = [
+        later - earlier
+        for earlier, later in zip(beats, beats[1:])
+        if later > earlier
+    ]
+    if not gaps:
+        return None
+    return round(60 / statistics.median(gaps), 1)
+
+
+class LegacyEngine:
+    """The v1 recognizer/align pipeline, wrapped without behaviour changes."""
+
+    name = "legacy"
+
+    def analyze(self, wav_path: Path) -> AnalysisResult:
+        # Call through the modules (not copied names) so the existing
+        # monkeypatch-based tests that stub these functions keep working.
+        frames = recognizer.predict_chords(Path(wav_path))
+        beats = align.beat_grid(Path(wav_path))
+        segments = align.snap_segments(frames, beats)
+        return AnalysisResult(
+            segments=segments,
+            instrument=INSTRUMENT,
+            model=MODEL,
+            bpm=_bpm_from_beats(beats),
+            engine=self.name,
+        )
+
+
+# Read the flag exactly once, at import time. Later changes to the environment
+# do not affect which engine new analyses use.
+_ENGINE_NAME = os.environ.get("REA_CHORD_ENGINE", "legacy")
+
+_ENGINE_FACTORIES: dict[str, Callable[[], EngineProtocol]] = {
+    "legacy": LegacyEngine,
+}
+
+
+def get_engine() -> EngineProtocol:
+    """Return the engine selected at import time for new analyses."""
+    try:
+        factory = _ENGINE_FACTORIES[_ENGINE_NAME]
+    except KeyError:
+        raise ValueError(
+            f"unknown chord engine {_ENGINE_NAME!r}; "
+            f"expected one of {sorted(_ENGINE_FACTORIES)}"
+        ) from None
+    return factory()
