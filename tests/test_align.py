@@ -3,9 +3,16 @@ from server.recognizer import FramePrediction
 
 
 def test_snap_moves_boundary_to_nearest_beat():
-    frames = [FramePrediction(0.0, "C", 0.9), FramePrediction(1.55, "G", 0.8)]
+    frames = [FramePrediction(0.0, "C", 0.9), FramePrediction(1.95, "G", 0.8)]
     segments = snap_segments(frames, [0.0, 1.0, 2.0, 3.0])
     assert segments[1].start == 2.0
+    assert [s.chord for s in segments] == ["C", "G"]
+
+
+def test_snap_keeps_boundary_when_no_beat_is_within_tolerance():
+    frames = [FramePrediction(0.0, "C", 0.9), FramePrediction(1.55, "G", 0.8)]
+    segments = snap_segments(frames, [0.0, 1.0, 2.0, 3.0])
+    assert segments[1].start == 1.55
     assert [s.chord for s in segments] == ["C", "G"]
 
 

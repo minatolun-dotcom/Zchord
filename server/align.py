@@ -14,8 +14,8 @@ from server.recognizer import (
 )
 from server.schemas import ChordSegment
 
-# Chord boundaries may be pulled to a beat by at most this distance backwards;
-# forward pulls are bounded by the nearest-beat rule (half a beat interval).
+# A chord boundary is pulled to a beat only when one is within this distance
+# in either direction; otherwise the predicted time is kept verbatim.
 BEAT_SNAP_TOLERANCE_S = 0.12
 
 
@@ -34,10 +34,7 @@ def _snap_time(raw: float, beats: Sequence[float]) -> float:
     if not beats:
         return raw
     nearest = min(beats, key=lambda beat: (abs(beat - raw), beat))
-    distance = abs(nearest - raw)
-    if distance <= BEAT_SNAP_TOLERANCE_S:
-        return nearest
-    if nearest > raw:
+    if abs(nearest - raw) <= BEAT_SNAP_TOLERANCE_S:
         return nearest
     return raw
 

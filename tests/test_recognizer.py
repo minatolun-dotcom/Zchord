@@ -6,6 +6,11 @@ from server.align import beat_grid, snap_segments
 from server.recognizer import FramePrediction, predict_chords
 from server.theory import normalize_symbol
 
+# librosa decimates high CQT octaves; its short-input n_fft warning is benign.
+pytestmark = pytest.mark.filterwarnings(
+    "ignore:n_fft=.* is too large for input signal of length=.*:UserWarning:librosa.core.constantq"
+)
+
 SAMPLE_RATE = 22050
 
 
