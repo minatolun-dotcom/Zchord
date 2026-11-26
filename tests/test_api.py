@@ -1,12 +1,17 @@
+import inspect
+import os
 import re
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
+from fastapi import BackgroundTasks, HTTPException
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 import server.config as config
 import server.ingest as ingest
-from server.app import app
+from server.app import app, upload_song
 from server.recognizer import FramePrediction
 from server.schemas import AnalysisResult, ChordSegment, SearchResult, Status
 
@@ -230,3 +235,45 @@ def test_youtube_search_failure_is_400(client, monkeypatch):
     )
     r = client.get("/api/youtube/search", params={"q": "song"})
     assert r.status_code == 400
+
+
+class _SizedSpool:
+    """Spooled-file stub that reports a size without holding the bytes."""
+
+    def __init__(self, size: int):
+        self.size = size
+        self.pos = 0
+        self.read = Mock(side_effect=AssertionError("read before size validation"))
+
+    def seek(self, offset: int, whence: int = os.SEEK_SET) -> int:
+        if whence == os.SEEK_END:
+            self.pos = self.size
+        elif whence == os.SEEK_SET:
+            self.pos = offset
+        else:
+            raise AssertionError(f"unexpected whence {whence}")
+        return self.pos
+
+    def tell(self) -> int:
+        return self.pos
+
+
+def test_upload_handler_is_not_a_coroutine():
+    assert not inspect.iscoroutinefunction(upload_song)
+
+
+def test_oversized_upload_rejected_before_reading_bytes():
+    spool = _SizedSpool(config.MAX_UPLOAD_BYTES + 1)
+    fake_file = SimpleNamespace(filename="song.mp3", file=spool)
+
+    with pytest.raises(HTTPException) as exc:
+        upload_song(
+            background_tasks=BackgroundTasks(),
+            file=fake_file,
+            song_id="a" * 32,
+            title=None,
+        )
+
+    assert exc.value.status_code == 400
+    spool.read.assert_not_called()
+    assert not (config.DATA_DIR / ("a" * 32) / "meta.json").exists()

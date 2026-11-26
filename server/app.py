@@ -1,3 +1,4 @@
+import os
 import secrets
 from contextlib import asynccontextmanager
 
@@ -91,7 +92,7 @@ def health():
 
 
 @app.post("/api/songs/upload", response_model=SongMeta)
-async def upload_song(
+def upload_song(
     background_tasks: BackgroundTasks,
     file: UploadFile | None = File(default=None),
     song_id: str | None = Form(default=None),
@@ -100,12 +101,18 @@ async def upload_song(
     song_id = _song_id(song_id)
     if file is None:
         raise HTTPException(status_code=400, detail="audio file is required")
-    data = await file.read()
+    # The spooled upload knows its size; reject oversize bodies before buffering
+    # them. FastAPI runs this sync handler in its threadpool, off the event loop.
+    spooled = file.file
+    spooled.seek(0, os.SEEK_END)
+    size = spooled.tell()
+    spooled.seek(0)
     try:
-        filename = validate_upload(file.filename or "", len(data))
+        filename = validate_upload(file.filename or "", size)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    data = spooled.read()
     meta = jobs.create_job(song_id, title or filename, "upload")
     try:
         wav_path = ingest.save_upload(song_id, filename, data)
