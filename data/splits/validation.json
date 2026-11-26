@@ -1,0 +1,135 @@
+{
+  "dataset": "guitarset",
+  "split": "validation",
+  "tracks": [
+    {
+      "sha256": "965738dfb29468398f623100ad54570a758560366ca8aa401a455ef8e2cf0b82",
+      "track_id": "00_Funk3-112-C#_comp"
+    },
+    {
+      "sha256": "a2330f1ceb46f963a8af8f39721ffb0b5ee30f595ca92832d5def3fd9260e5dc",
+      "track_id": "00_Rock3-117-Bb_solo"
+    },
+    {
+      "sha256": "59ef2d54f86424500e45643f6d83914d166e31ffff192dbd9875f327d5e52a20",
+      "track_id": "00_SS2-107-Ab_comp"
+    },
+    {
+      "sha256": "89f49d83e352dcb06c6577bd3838871b0f8d1ca7cb36be2215420f685ba8b830",
+      "track_id": "01_BN1-147-Gb_solo"
+    },
+    {
+      "sha256": "464144c10f352b6d2bef89038be7e248c43b3caa2f792533cb22f73990f7d79c",
+      "track_id": "01_Funk3-112-C#_solo"
+    },
+    {
+      "sha256": "15ec1c9307608366b20c469a6d61e8192304a787edcc209aaaf658c27cd85882",
+      "track_id": "01_Jazz2-110-Bb_comp"
+    },
+    {
+      "sha256": "43bba35c0940ebae39a1ca3459f508b4b03cbcadf2c2cbb0e6ebdcef0efd85e8",
+      "track_id": "01_SS3-84-Bb_solo"
+    },
+    {
+      "sha256": "74cabd97104c335fbe712351aa9ad361d93fca9e176132fabc3c359209e72a53",
+      "track_id": "02_BN1-147-Gb_comp"
+    },
+    {
+      "sha256": "4eb324bdb325af7ab97e2e58e3c1d7972ac6699116642cf7f15b5241ce4000f2",
+      "track_id": "02_BN2-131-B_solo"
+    },
+    {
+      "sha256": "a7e6ed8d931dc3c41334e8401b94d942d4e681b8c3e9ac13cd191ff3549a8bb3",
+      "track_id": "02_BN2-166-Ab_solo"
+    },
+    {
+      "sha256": "b0741d8588966002cad2c9888c7572b3af8948122e67970c38f41c70e8e21eae",
+      "track_id": "02_Jazz2-110-Bb_solo"
+    },
+    {
+      "sha256": "34dc22e89e1ce74e2c1c5f80d74a0bff129926ea3253e744db8f65cdfe6dbc48",
+      "track_id": "02_SS2-88-F_comp"
+    },
+    {
+      "sha256": "f41001c65b9b3b62187ed3aace924d01773ec41afe8aceab878af72e0009ece0",
+      "track_id": "03_BN1-129-Eb_comp"
+    },
+    {
+      "sha256": "5b833751007206b4c2418f7e1ec250a09041bffcbafff44a8c4dc6a762ab7432",
+      "track_id": "03_Funk1-114-Ab_solo"
+    },
+    {
+      "sha256": "46d9518d9dc7525ce1dfde9cf12fd72a144d01e49e2e19128714a58fa4d25ed2",
+      "track_id": "03_Funk2-108-Eb_solo"
+    },
+    {
+      "sha256": "3caca43d91d06cd5a20e2364163ba23d61b5d3f8d8880b541be8732f7891cdf5",
+      "track_id": "03_Funk2-119-G_comp"
+    },
+    {
+      "sha256": "571587868b827fe53902f5fed72c5c6999929f8afc700608fd49cf68965976a8",
+      "track_id": "03_Funk3-98-A_comp"
+    },
+    {
+      "sha256": "a6605108b60a220ad92969508a53603f06d636f635ec539a60881c3b7f70c3c0",
+      "track_id": "03_Jazz2-187-F#_solo"
+    },
+    {
+      "sha256": "4c89ee28bd12ae7edd9ba72e2f371712ec993a33d8a9d898cd25ad6a3472010a",
+      "track_id": "03_Rock3-148-C_solo"
+    },
+    {
+      "sha256": "90be6181430a9c872ad61d416dd9c6e7a187e62062adf6baa9fe07305b15c2f8",
+      "track_id": "03_SS2-88-F_solo"
+    },
+    {
+      "sha256": "2b7895d7f8ef81b73c656e2febfff790e5d192d59aff6eeffe6b77a4643e57d3",
+      "track_id": "03_SS3-84-Bb_solo"
+    },
+    {
+      "sha256": "b7f6959b3f2edce35c8da9c08e6f1479b52ee2e1a144fc97d0602199e9947988",
+      "track_id": "04_Rock1-90-C#_comp"
+    },
+    {
+      "sha256": "19909e5f07540e8c368f053c1995398e021afdf7e00446f61ddb96439f625c52",
+      "track_id": "04_Rock2-85-F_comp"
+    },
+    {
+      "sha256": "49beb99e2ca667bd73a2617dffdc6132211d1432ab2715410d638c95036a6465",
+      "track_id": "04_Rock2-85-F_solo"
+    },
+    {
+      "sha256": "660509244a144c5aa2e581dc3108779884c56f323f49262fe9b363761503f4f8",
+      "track_id": "04_SS2-88-F_solo"
+    },
+    {
+      "sha256": "8b9c47dae61790596142ffc898995a82d066229fa5b2947facc4a83750a921e1",
+      "track_id": "05_BN1-129-Eb_solo"
+    },
+    {
+      "sha256": "96dfafa94b6e96aecd6fcbd880d4d6b136f58ba7a76f6e903dbc2497b3c91f5b",
+      "track_id": "05_Funk1-114-Ab_solo"
+    },
+    {
+      "sha256": "b7ebab2a0e1c8b68f0359646704c9644a4b18fca4083f6816909a7f9bec693a7",
+      "track_id": "05_Funk3-112-C#_solo"
+    },
+    {
+      "sha256": "f00dc302fb3dc06add5e99f57726d216b27416892714726949f7b7fe88d365da",
+      "track_id": "05_Jazz2-187-F#_solo"
+    },
+    {
+      "sha256": "4fc76efac22953733a85dacc6a2340b755e3965f8101e0c5e46b0cfc3b49cffb",
+      "track_id": "05_Rock1-90-C#_solo"
+    },
+    {
+      "sha256": "a0f7054f0faf1c68205dbf4417560864fedef3d8e1361c903dbaf73a035e26f8",
+      "track_id": "05_Rock3-148-C_solo"
+    },
+    {
+      "sha256": "9794cedc7bdc3c0f517345c5270af2f619c8e367d7d9fa7f073500658846fa07",
+      "track_id": "05_SS2-107-Ab_solo"
+    }
+  ],
+  "version": 1
+}
