@@ -1,0 +1,18 @@
+# Reference artifact (large, not part of the app)
+Chord ai.apk
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Node
+node_modules/
+web/dist/
+
+# App data
+data/
+
+# Harness scratch
+.superpowers/
