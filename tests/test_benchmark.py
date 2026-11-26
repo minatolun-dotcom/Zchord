@@ -67,6 +67,59 @@ def test_evaluate_ignores_time_outside_annotation(tmp_path):
     assert metrics.duration_weighted_accuracy == pytest.approx(1.0)
 
 
+def test_unmatched_annotation_time_counts_as_incorrect(tmp_path):
+    pred = [_segment(0.0, 1.0, "C")]
+    ann = [_segment(0.0, 1.0, "C"), _segment(1.0, 2.0, "C")]
+    metrics = benchmark.evaluate(pred, ann_path_with(ann, tmp_path))
+
+    assert metrics.duration_weighted_accuracy == pytest.approx(0.5)
+
+
+def test_boundary_constants_are_pinned():
+    assert benchmark.BOUNDARY_CAPTURE_WINDOW_S == 0.5
+    assert benchmark.BOUNDARY_MISS_PENALTY_MS == 500.0
+
+
+def test_repeated_predicted_starts_are_not_boundary_candidates(tmp_path):
+    pred = [
+        _segment(0.0, 1.0, "C"),
+        _segment(1.0, 1.05, "C"),
+        _segment(1.05, 2.0, "C"),
+    ]
+    ann = [_segment(0.0, 1.02, "C"), _segment(1.02, 2.0, "G")]
+    metrics = benchmark.evaluate(pred, ann_path_with(ann, tmp_path))
+
+    assert metrics.median_boundary_error_ms == pytest.approx(500.0)
+    assert metrics.p90_boundary_error_ms == pytest.approx(500.0)
+
+
+def test_missed_annotated_change_penalized_500_ms(tmp_path):
+    pred = [_segment(0.0, 4.0, "C")]
+    ann = [_segment(0.0, 2.0, "C"), _segment(2.0, 4.0, "G")]
+    metrics = benchmark.evaluate(pred, ann_path_with(ann, tmp_path))
+
+    assert metrics.duration_weighted_accuracy == pytest.approx(0.5)
+    assert metrics.median_boundary_error_ms == pytest.approx(500.0)
+    assert metrics.p90_boundary_error_ms == pytest.approx(500.0)
+
+
+def test_boundary_errors_stay_in_milliseconds_within_capture_window(tmp_path):
+    pred = [
+        _segment(0.0, 1.2, "C"),
+        _segment(1.2, 2.4, "G"),
+        _segment(2.4, 4.0, "C"),
+    ]
+    ann = [
+        _segment(0.0, 1.0, "C"),
+        _segment(1.0, 2.0, "G"),
+        _segment(2.0, 4.0, "C"),
+    ]
+    metrics = benchmark.evaluate(pred, ann_path_with(ann, tmp_path))
+
+    assert metrics.median_boundary_error_ms == pytest.approx(300.0)
+    assert metrics.p90_boundary_error_ms == pytest.approx(380.0)
+
+
 def test_evaluate_collects_boundary_error_percentiles(tmp_path):
     pred = [
         _segment(0.0, 1.0, "C"),
@@ -80,8 +133,10 @@ def test_evaluate_collects_boundary_error_percentiles(tmp_path):
     ]
     metrics = benchmark.evaluate(pred, ann_path_with(ann, tmp_path))
 
-    assert metrics.median_boundary_error_ms == pytest.approx(525.0)
-    assert metrics.p90_boundary_error_ms == pytest.approx(905.0)
+    # The change at 3.0 s is 1000 ms from the nearest true predicted change,
+    # outside the 500 ms capture window, so it is scored as a 500 ms miss.
+    assert metrics.median_boundary_error_ms == pytest.approx(275.0)
+    assert metrics.p90_boundary_error_ms == pytest.approx(455.0)
 
 
 @pytest.mark.parametrize(

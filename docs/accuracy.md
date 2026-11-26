@@ -22,14 +22,20 @@ measurements.
 
 ## Metric definitions
 
-- **Duration-weighted accuracy:** over the intersection of predicted and annotated
-  timelines, the fraction of seconds where the normalized chord symbols agree.
-  Time covered by only one timeline is excluded, not counted as wrong.
-- **Boundary errors:** for each annotated chord change after the first segment, the
-  absolute difference in milliseconds between the annotation start and the nearest
-  predicted segment start. Median/p90 use NumPy's default linear interpolation.
-  If there are no predicted starts or no annotated changes, both values are `0.0`
-  and must be read as "no boundary evidence", not as perfect timing.
+- **Duration-weighted accuracy:** `correct_seconds / total_annotated_seconds`.
+  Every second covered by an annotation is in the denominator; annotated time with
+  no prediction (a gap) counts as incorrect. Prediction-only time outside annotation
+  coverage is ignored. Metrics are annotated-coverage accuracy, not intersection-only
+  accuracy, so missing predictions cannot inflate the score.
+- **Boundary errors:** candidates are starts of predicted segments whose chord differs
+  from the preceding predicted segment; repeated segment starts with an unchanged
+  chord do not count. For each annotated chord change after the first segment, take
+  the nearest candidate within `BOUNDARY_CAPTURE_WINDOW_S = 0.5` s and record the
+  absolute difference in milliseconds; an unmatched change is a
+  `BOUNDARY_MISS_PENALTY_MS = 500` ms miss. Median/p90 use NumPy's default linear
+  interpolation and are in milliseconds. With no annotated changes at all, both are
+  `0.0`, which means "no boundary evidence", not perfect timing.
+
 - `evaluate()` accepts a single `.lab` file or a directory of `.lab` files; `tracks`
   counts the files scored. For per-track predictions, call `evaluate()` once per track.
 
@@ -45,6 +51,7 @@ measurements.
    `data/benchmark/annotations/`.
 2. For each annotated track, recognize the matching local audio through the app's
    analysis pipeline and call `evaluate(segments, track_lab_path)`.
-3. Aggregate duration-weighted accuracy across tracks by total correct/comparable
-   seconds and pool all boundary errors before computing median/p90. Record the exact
-   track list and any targets not met here.
+3. Aggregate duration-weighted accuracy across tracks as total correct seconds over
+   total annotated seconds, and pool all boundary errors (including 500 ms misses)
+   before computing median/p90. Record the exact track list and any targets not met
+   here.

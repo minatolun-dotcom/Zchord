@@ -19,6 +19,11 @@ from server.theory import PITCH_NAMES, ROOT_PITCH, SILENCE_LABELS, normalize_sym
 
 DATASET_NAME = "Isophonics: The Beatles chord annotations"
 
+# A boundary counts only when consecutive predicted chords actually differ.
+# An annotated change with no such candidate inside this window is a miss.
+BOUNDARY_CAPTURE_WINDOW_S = 0.5
+BOUNDARY_MISS_PENALTY_MS = 500.0
+
 _ROOT_RE = re.compile(r"^([A-Ga-g][#b]?)")
 
 # Semitone-interval labels from public MIREX datasets. (0,4,7,2) and
@@ -243,7 +248,12 @@ def _positive_segments(
 def _duration_accuracy(
     predicted: list[ChordSegment], annotated: list[ChordSegment]
 ) -> tuple[float, float]:
-    """Return (correct seconds, compared seconds) over the shared timeline."""
+    """Return (correct seconds, total annotated seconds).
+
+    Every second covered by an annotation is in the denominator, including
+    seconds with no prediction. Prediction-only time outside the annotation is
+    ignored, so gaps cannot inflate accuracy.
+    """
     pred = _positive_segments(predicted)
     ann = _positive_segments(annotated)
     boundaries = sorted({time for segment in pred + ann for time in (segment.start, segment.end)})
@@ -265,10 +275,10 @@ def _duration_accuracy(
             if ann_index < len(ann) and ann[ann_index].start <= middle
             else None
         )
-        if guess is None or truth is None:
-            continue  # only the intersection of both timelines is scored
-        total += end - start
-        if guess.chord == truth.chord:
+        if truth is None:
+            continue  # prediction-only time outside annotations is not scored
+        total += end - start  # annotated time with no prediction is incorrect
+        if guess is not None and guess.chord == truth.chord:
             correct += end - start
     return correct, total
 
@@ -276,15 +286,27 @@ def _duration_accuracy(
 def _boundary_errors_ms(
     predicted: list[ChordSegment], annotated: list[ChordSegment]
 ) -> list[float]:
-    starts = [segment.start for segment in _positive_segments(predicted)]
-    if not starts:
-        return []
+    ordered = _positive_segments(predicted)
+    # Repeated starts with an unchanged chord are not detected changes.
+    candidates = [
+        segment.start
+        for previous, segment in zip(ordered, ordered[1:])
+        if segment.chord != previous.chord
+    ]
     errors: list[float] = []
     previous: str | None = None
     for segment in _positive_segments(annotated):
         if previous is not None and segment.chord != previous:
-            nearest = min(starts, key=lambda start: (abs(start - segment.start), start))
-            errors.append(abs(nearest - segment.start) * 1000.0)
+            error = BOUNDARY_MISS_PENALTY_MS
+            if candidates:
+                nearest = min(
+                    candidates,
+                    key=lambda start: (abs(start - segment.start), start),
+                )
+                difference = abs(nearest - segment.start)
+                if difference <= BOUNDARY_CAPTURE_WINDOW_S:
+                    error = difference * 1000.0
+            errors.append(error)
         previous = segment.chord
     return errors
 
