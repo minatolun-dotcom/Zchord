@@ -126,6 +126,35 @@ def test_download_youtube_success(monkeypatch):
     assert all("timeout" in kw for _, kw in calls)
 
 
+def test_download_youtube_removes_stale_source_before_download(monkeypatch):
+    song_id = "1" * 32
+    directory = ingest.DATA_DIR / song_id
+    directory.mkdir(parents=True)
+    stale = directory / "source.m4a"
+    stale.write_bytes(b"STALE")
+
+    def fake_run(argv, **kwargs):
+        if argv[0] == "yt-dlp":
+            assert not stale.exists(), "stale source must be deleted before yt-dlp runs"
+            (directory / "source.webm").write_bytes(b"NEW")
+            return _stdout()
+        if argv[0] == "ffprobe":
+            return _stdout("60")
+        if argv[0] == "ffmpeg":
+            assert argv[argv.index("-i") + 1] == str(directory / "source.webm")
+            Path(argv[-1]).write_bytes(b"WAV")
+            return _stdout()
+        raise AssertionError(argv)
+
+    monkeypatch.setattr(ingest.subprocess, "run", fake_run)
+
+    audio = ingest.download_youtube(song_id, "https://youtube.com/watch?v=new")
+
+    assert audio == directory / "audio.wav"
+    assert not stale.exists()
+    assert sorted(p.name for p in directory.iterdir()) == ["audio.wav", "source.webm"]
+
+
 def test_download_youtube_rejects_invalid_url(monkeypatch):
     monkeypatch.setattr(
         ingest.subprocess,
@@ -151,6 +180,32 @@ def test_to_wav_rejects_audio_over_duration_limit(monkeypatch):
         ingest.to_wav(ingest.DATA_DIR / ("0" * 32) / "upload.wav")
 
     assert not any(argv[0] == "ffmpeg" for argv, _ in calls)
+
+
+def test_to_wav_rejects_source_outside_data_tree(monkeypatch, tmp_path):
+    fake_run, calls = _recording_run()
+    monkeypatch.setattr(ingest.subprocess, "run", fake_run)
+
+    outside = tmp_path / "not-a-song" / "upload.wav"
+    outside.parent.mkdir(parents=True)
+    outside.write_bytes(b"WAV")
+
+    with pytest.raises(ingest.IngestError):
+        ingest.to_wav(outside)
+
+    assert calls == []
+
+
+def test_to_wav_rejects_source_in_non_hex_song_dir(monkeypatch):
+    fake_run, calls = _recording_run()
+    monkeypatch.setattr(ingest.subprocess, "run", fake_run)
+
+    bad = ingest.DATA_DIR / "not-a-song-id" / "upload.wav"
+
+    with pytest.raises(ingest.IngestError):
+        ingest.to_wav(bad)
+
+    assert calls == []
 
 
 def test_search_youtube_parses_multiple_results(monkeypatch):

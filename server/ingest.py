@@ -39,6 +39,15 @@ def _song_dir(song_id: str) -> Path:
     return directory
 
 
+def _validated_source_dir(src: Path) -> Path:
+    """Accept only sources directly inside a validated song directory."""
+    directory = src.parent
+    if directory.parent != DATA_DIR:
+        raise IngestError("source must be inside DATA_DIR/<32-hex song id>")
+    _validated_song_id(directory.name)
+    return directory
+
+
 def _run(argv: list[str], *, timeout: int) -> "subprocess.CompletedProcess[str]":
     # argv list (never shell=True) with an explicit timeout so a stalled
     # yt-dlp/ffmpeg cannot hang the API indefinitely.
@@ -89,6 +98,11 @@ def download_youtube(song_id: str, url: str) -> Path:
         raise IngestError(str(exc)) from exc
 
     directory = _song_dir(song_id)
+    # A prior run may have left a source.* behind; remove it before downloading
+    # so the post-download glob cannot pick the wrong, stale file.
+    for old_source in directory.glob("source.*"):
+        if old_source.is_file():
+            old_source.unlink()
     output_template = str(directory / "source.%(ext)s")
     _run_or_raise(
         ["yt-dlp", "-f", "bestaudio", "-o", output_template, target_url],
@@ -103,7 +117,8 @@ def download_youtube(song_id: str, url: str) -> Path:
 
 def to_wav(src: Path) -> Path:
     """Convert ``src`` to mono 22,050 Hz WAV at ``<dir>/audio.wav``."""
-    destination = src.parent / "audio.wav"
+    directory = _validated_source_dir(src)
+    destination = directory / "audio.wav"
     probe = _run_or_raise(
         [
             "ffprobe",
