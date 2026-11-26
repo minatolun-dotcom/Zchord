@@ -525,7 +525,7 @@ def admin_compare(track_id: str) -> dict:
     GET never triggers heavy analysis, training, download or file mutation.
     """
     track_id = _admin_track_id(track_id)
-    from server import benchmark_v2, cache, engine as engine_module
+    from server import benchmark_v2, cache
     from server.error_analysis import analyse_errors
     from server.importer import import_annotations
     from server.metrics_v2 import aligned_frames, evaluate_v2, raw_symbol
@@ -584,10 +584,7 @@ def admin_compare(track_id: str) -> dict:
         return blocked
 
     config = TuningConfig()
-    factories = {
-        "legacy": (engine_module.get_engine, "1"),
-        "nnls_v2": (benchmark_v2.NNLSV2Engine, "2"),
-    }
+    factories = benchmark_v2.comparison_factories()
     engines: dict[str, dict] = {}
     for name, (factory, fallback_version) in factories.items():
         engine_id = name

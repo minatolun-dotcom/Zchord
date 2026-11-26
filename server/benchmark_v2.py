@@ -20,6 +20,7 @@ import os
 import statistics
 import zipfile
 from pathlib import Path
+from typing import Callable
 from urllib.request import urlopen
 
 from server import align, cache
@@ -253,6 +254,19 @@ class NNLSV2Engine:
         )
 
 
+def comparison_factories() -> dict[
+    str, tuple[Callable[[], engine_module.EngineProtocol], str]
+]:
+    """Return the explicitly named (engine factory, fallback version) pairs.
+
+    ``engine_module.get_engine()`` must never appear here: it follows
+    ``REA_CHORD_ENGINE`` (e.g. the documented ``nnls_v2`` opt-in) and would
+    silently compare the selected production engine with itself under the
+    "legacy" label, sharing one cache key and printing identical numbers.
+    """
+    return {"legacy": (engine_module.LegacyEngine, "1"), "nnls_v2": (NNLSV2Engine, "2")}
+
+
 # --- comparison -----------------------------------------------------------
 
 
@@ -427,10 +441,10 @@ def run_comparison(
     )
     pairs = _paired_tracks(audio_dir, annotation_dir)
     config = TuningConfig()
-    factories = {"legacy": engine_module.get_engine, "nnls_v2": NNLSV2Engine}
+    factories = comparison_factories()
 
     results: dict[str, dict] = {}
-    for name, factory in factories.items():
+    for name, (factory, _fallback_version) in factories.items():
         analysed: list[tuple[str, AnalysisResult, list]] = []
         errors: dict[str, list[str]] = {bucket: [] for bucket in ERROR_BUCKETS}
         for wav, annotation_files in pairs:

@@ -41,6 +41,45 @@ def test_start_job_stores_bpm_from_beat_grid(data_dir, tmp_path, monkeypatch):
     assert jobs.get_analysis(song_id).bpm == 120.0
 
 
+def test_start_job_reuses_cached_analysis_for_identical_audio(
+    data_dir, tmp_path, monkeypatch
+):
+    import server.cache as cache
+    from server.schemas import AnalysisResult, ChordSegment
+    from server.tuning import TuningConfig
+
+    monkeypatch.setattr(cache, "CACHE_DIR", tmp_path / "cache")
+    calls: list[Path] = []
+
+    class CountingEngine:
+        name = "legacy"
+
+        def analyze(self, wav: Path) -> AnalysisResult:
+            calls.append(Path(wav))
+            return AnalysisResult(
+                segments=[ChordSegment(start=0.0, end=1.0, chord="C", confidence=0.9)],
+                instrument="guitar",
+                model="baseline",
+                engine=self.name,
+            )
+
+    monkeypatch.setattr(jobs.engine, "get_engine", CountingEngine)
+    wav = tmp_path / "audio.wav"
+    wav.write_bytes(b"WAV")
+
+    analyses = []
+    for song_id in ("c" * 32, "d" * 32):
+        jobs.create_job(song_id, "Song", "upload")
+        jobs.start_job(song_id, wav, "upload")
+        assert jobs.get_song(song_id).status == Status.READY
+        analyses.append(jobs.get_analysis(song_id))
+
+    assert len(calls) == 1  # a second job with identical audio reuses the cache
+    assert analyses[0] == analyses[1]
+    key = cache.cache_key(wav, "legacy", "1", TuningConfig())
+    assert (tmp_path / "cache" / f"{key}.json").is_file()
+
+
 def test_atomic_write_leaves_no_temp_files_and_readers_see_complete_json(
     data_dir, monkeypatch
 ):

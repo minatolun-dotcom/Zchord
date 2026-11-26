@@ -9,6 +9,7 @@ from fastapi import BackgroundTasks, HTTPException
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
+import server.cache as cache
 import server.config as config
 import server.ingest as ingest
 from server.app import app, upload_song
@@ -18,9 +19,12 @@ from server.schemas import AnalysisResult, ChordSegment, SearchResult, Status
 
 @pytest.fixture(autouse=True)
 def _isolated_data_dir(tmp_path, monkeypatch):
-    """Keep API tests away from the real data/songs directory."""
+    """Keep API tests away from the real data/songs and analysis cache."""
     monkeypatch.setattr(config, "DATA_DIR", tmp_path / "songs")
     monkeypatch.setattr(ingest, "DATA_DIR", tmp_path / "songs")
+    # Tests reuse the same tiny WAV bytes; a shared cache would make a
+    # deliberately failing analysis succeed from an earlier test's entry.
+    monkeypatch.setattr(cache, "CACHE_DIR", tmp_path / "cache")
 
 
 @pytest.fixture

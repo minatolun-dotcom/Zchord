@@ -6,9 +6,10 @@ from pathlib import Path
 
 # ``align`` and ``recognizer`` stay imported here so the existing monkeypatch-
 # based tests can still stub them; the legacy engine calls the same modules.
-from server import align, config, engine, recognizer
+from server import align, cache, config, engine, recognizer
 from server.schemas import AnalysisResult, ChordSegment, SongMeta, Status
 from server.security import validate_song_id
+from server.tuning import TuningConfig
 
 # Kept as aliases for callers that import these from jobs; single source of
 # truth now lives with the engine that builds the result.
@@ -105,7 +106,20 @@ def start_job(song_id: str, wav_path: Path, source: str) -> None:
     meta.source = source
     _write(_meta_path(song_id), meta)
     try:
-        analysis = engine.get_engine().analyze(Path(wav_path))
+        wav = Path(wav_path)
+        instance = engine.get_engine()
+        # The cache holds raw engine output only. Corrections live solely in
+        # the per-song analysis.json and are never written back to the cache.
+        key = cache.cache_key(
+            wav,
+            instance.name,
+            getattr(instance, "engine_version", "1"),
+            TuningConfig(),
+        )
+        analysis = cache.read_cached(key)
+        if analysis is None:
+            analysis = instance.analyze(wav)
+            cache.write_cached(key, analysis)
     except Exception as exc:
         fail_job(song_id, _error_text(exc))
         return

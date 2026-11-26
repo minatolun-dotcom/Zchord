@@ -414,3 +414,50 @@ def test_v2_engine_carries_rich_evidence(monkeypatch, tmp_path: Path):
     assert result.match_strength is not None
     assert len(result.match_strength) == len(result.segments)
     assert all(0.0 <= strength <= 1.0 for strength in result.match_strength)
+
+
+def test_comparison_factories_ignore_the_feature_flag(monkeypatch, tmp_path: Path):
+    """Legacy stays legacy under the documented REA_CHORD_ENGINE=nnls_v2 opt-in."""
+    from server.tuning import TuningConfig
+
+    monkeypatch.setattr(engine_module, "_ENGINE_NAME", "nnls_v2")
+    assert engine_module.get_engine().name == "nnls_v2"
+    monkeypatch.setattr(benchmark_v2.cache, "CACHE_DIR", tmp_path / "cache")
+    wav = tmp_path / "tone.wav"
+    _write_wav(wav)
+
+    factories = benchmark_v2.comparison_factories()
+    assert set(factories) == {"legacy", "nnls_v2"}
+    legacy_factory, _ = factories["legacy"]
+    v2_factory, _ = factories["nnls_v2"]
+    legacy_engine, v2_engine = legacy_factory(), v2_factory()
+    assert (legacy_engine.name, v2_engine.name) == ("legacy", "nnls_v2")
+
+    config = TuningConfig()
+    legacy_key = benchmark_v2.cache.cache_key(
+        wav, legacy_engine.name, getattr(legacy_engine, "engine_version", "1"), config
+    )
+    v2_key = benchmark_v2.cache.cache_key(
+        wav, v2_engine.name, getattr(v2_engine, "engine_version", "2"), config
+    )
+    assert legacy_key != v2_key
+
+    # Distinct engines yield distinct results under distinct cache keys even
+    # though the selected production engine is nnls_v2 during this test.
+    def distinct_analyze(self, _path: Path) -> AnalysisResult:
+        return AnalysisResult(
+            segments=[ChordSegment(start=0.0, end=1.0, chord="C", confidence=1.0)],
+            instrument="guitar",
+            model="baseline",
+            engine=self.name,
+            engine_version=getattr(self, "engine_version", "1"),
+        )
+
+    monkeypatch.setattr(engine_module.LegacyEngine, "analyze", distinct_analyze)
+    monkeypatch.setattr(benchmark_v2.NNLSV2Engine, "analyze", distinct_analyze)
+    legacy_result = benchmark_v2._analysed(wav, legacy_factory, "legacy", config)
+    v2_result = benchmark_v2._analysed(wav, v2_factory, "nnls_v2", config)
+    assert legacy_result.engine == "legacy" and v2_result.engine == "nnls_v2"
+    assert legacy_result != v2_result
+    assert benchmark_v2.cache.read_cached(legacy_key) == legacy_result
+    assert benchmark_v2.cache.read_cached(v2_key) == v2_result

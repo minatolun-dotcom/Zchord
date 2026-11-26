@@ -342,6 +342,27 @@ def test_admin_compare_uses_cached_analyses_and_preserves_annotators(
     assert {path for path in tmp_path.rglob("*")} == before  # read-only
 
 
+def test_admin_compare_legacy_is_not_the_selected_engine(client, tmp_path, monkeypatch):
+    """The documented nnls_v2 opt-in must not relabel v2 results as legacy."""
+    import server.engine as engine_module
+
+    monkeypatch.setattr(engine_module, "_ENGINE_NAME", "nnls_v2")
+    assert engine_module.get_engine().name == "nnls_v2"
+    root = tmp_path / "guitarset"
+    wav = _write_dataset(root)
+    monkeypatch.setattr(cache, "CACHE_DIR", tmp_path / "cache")
+    monkeypatch.setattr(benchmark_v2, "GUITARSET_ROOT", root)
+    _write_cache(wav, "legacy", "1", "G")
+    _write_cache(wav, "nnls_v2", "2", "Am")
+
+    payload = client.get("/api/admin/compare/track1").json()
+
+    assert payload["status"] == "ok"
+    assert payload["engines"]["legacy"]["engine"] == "legacy"
+    assert payload["engines"]["legacy"]["segments"][1]["chord"] == "G"
+    assert payload["engines"]["nnls_v2"]["segments"][1]["chord"] == "Am"
+
+
 def test_admin_compare_one_cached_engine_still_blocks_overall(
     client, tmp_path, monkeypatch
 ):
