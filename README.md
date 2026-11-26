@@ -85,9 +85,10 @@ advanced) is a view-time setting and does not re-run audio.
 Accuracy v2 is **blocked, not passed**: no paired, checksum-verified GuitarSet audio
 and annotations are present in this checkout, so no number is claimed and the Phase-7
 gate (median improvement with no annotator regressing beyond tolerance) is **not
-evaluable**. Per-metric status, folding rules and the decision record are in
-`docs/accuracy-v2.md`. Switching the default to `nnls_v2` requires separate explicit
-approval and never follows automatically from a benchmark run.
+evaluable**. Per-metric status and folding rules are in `docs/accuracy-v2.md`; the
+durable decision record is in `docs/accuracy-v2-decision.md`. Switching the default to
+`nnls_v2` requires separate explicit approval and never follows automatically from a
+benchmark run.
 
 ## Rights and third-party notices
 

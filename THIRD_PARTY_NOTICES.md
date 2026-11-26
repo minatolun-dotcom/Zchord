@@ -94,7 +94,7 @@ plus our own NNLS chroma, key estimation, decoding and segmentation, and ships n
 bundled weights, checkpoints or vendor models. It is registered in
 `server/engine.py` but the **default remains `legacy`**: the Phase-7 accuracy gate
 is blocked/not evaluable in this checkout and a default switch requires separate
-explicit approval (see `docs/accuracy-v2.md`). The benchmark's GuitarSet archives
+explicit approval (see `docs/accuracy-v2-decision.md`). The benchmark's GuitarSet archives
 are CC BY 4.0, downloaded locally and never bundled; no new third-party asset is
 introduced by v2.
 
