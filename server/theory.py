@@ -208,6 +208,17 @@ def normalize_symbol(raw: str) -> str:
     return root + quality
 
 
+def transpose(symbol: str, semitones: int) -> str:
+    """Move a chord root by whole semitones, preserving its quality."""
+    normalized = normalize_symbol(symbol)
+    if normalized == "N":
+        return "N"
+    root = _ROOT_RE.match(normalized).group(1)
+    quality = normalized[len(root) :]
+    shifted = (ROOT_PITCH[root] + semitones) % 12
+    return PITCH_NAMES[shifted] + quality
+
+
 def chord_notes(symbol: str) -> tuple[str, ...]:
     """Return the chord tones of ``symbol`` in canonical sharp spelling."""
     normalized = normalize_symbol(symbol)

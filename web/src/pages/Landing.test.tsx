@@ -55,6 +55,11 @@ function renderLanding() {
 }
 
 describe("Landing", () => {
+  it("keeps the app name visible next to its mark", () => {
+    renderLanding();
+    expect(screen.getByRole("link", { name: /zchord home/i })).toHaveTextContent("zchord");
+  });
+
   it("searches a song name and navigates when a result is picked", async () => {
     renderLanding();
 

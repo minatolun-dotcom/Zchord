@@ -335,6 +335,11 @@ def test_waveform_route_returns_real_amplitude_peaks(client):
     assert all(0 <= peak <= 1 for peak in peaks)
 
 
+def test_transpose_route_shifts_chord_root(client):
+    assert client.get("/api/theory/transpose?chord=Am&semitones=2").json() == "Bm"
+    assert client.get("/api/theory/transpose?chord=N&semitones=3").json() == "N"
+
+
 def test_waveform_route_validates_id_and_missing_file(client):
     assert client.get("/api/songs/" + "z" * 32 + "/waveform").status_code == 400
     assert client.get("/api/songs/" + "7" * 32 + "/waveform").status_code == 404

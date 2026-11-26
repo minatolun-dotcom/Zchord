@@ -9,6 +9,7 @@ import pytest
 
 import server.config as config
 import server.jobs as jobs
+from server.recognizer import FramePrediction
 from server.schemas import SongMeta, Status
 
 
@@ -21,6 +22,23 @@ def data_dir(tmp_path, monkeypatch):
 
 def _meta(song_id: str, title: str) -> SongMeta:
     return SongMeta(id=song_id, title=title, source="upload", status=Status.QUEUED)
+
+
+def test_start_job_stores_bpm_from_beat_grid(data_dir, tmp_path, monkeypatch):
+    song_id = "b" * 32
+    wav = tmp_path / "audio.wav"
+    wav.write_bytes(b"WAV")
+    jobs.create_job(song_id, "Song", "upload")
+    monkeypatch.setattr(
+        jobs.recognizer,
+        "predict_chords",
+        lambda path: [FramePrediction(time=0.0, symbol="C", confidence=0.9)],
+    )
+    monkeypatch.setattr(jobs.align, "beat_grid", lambda path: [0.0, 0.5, 1.0, 1.5])
+
+    jobs.start_job(song_id, wav, "upload")
+
+    assert jobs.get_analysis(song_id).bpm == 120.0
 
 
 def test_atomic_write_leaves_no_temp_files_and_readers_see_complete_json(

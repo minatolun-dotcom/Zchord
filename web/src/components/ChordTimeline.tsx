@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { formatTime } from "./Player";
 import type { ChordSegment } from "../types";
 
@@ -7,18 +8,18 @@ const CHORDS = ["N", ...ROOTS.flatMap((root) => QUALITIES.map((quality) => root 
 
 /** The ruler has a fixed scale so time always maps to the same horizontal distance. */
 export const PIXELS_PER_SECOND = 24;
-/** Even a one-frame chord gets enough room to show its time and symbol. */
+/** Even a one-frame chord gets enough room to show its symbol. */
 export const MIN_BLOCK_WIDTH_PX = 72;
 /** Mirrors `.timeline { gap: 2px }` in app.css. */
 export const TIMELINE_GAP_PX = 2;
-/** Mono advance at 0.85rem plus the block's horizontal padding. */
 const MONO_CHAR_WIDTH_PX = 8.2;
-const BLOCK_PADDING_PX = 16; // 2 × var(--space-2) horizontal padding
+const BLOCK_PADDING_PX = 16;
 
 interface ChordTimelineProps {
   segments: ChordSegment[];
   currentTime: number;
   activeIndex: number;
+  bpm?: number | null;
   editingIndex: number | null;
   saving: boolean;
   error: string | null;
@@ -29,20 +30,16 @@ interface ChordTimelineProps {
 
 /** Width of one rendered block, with a label-readable floor. */
 export function blockWidth(segment: ChordSegment): number {
-  const label = `${formatTime(segment.start)} ${segment.chord}`;
   const byDuration = Math.max(0, segment.end - segment.start) * PIXELS_PER_SECOND;
-  const byLabel = label.length * MONO_CHAR_WIDTH_PX + BLOCK_PADDING_PX;
+  const byLabel = segment.chord.length * MONO_CHAR_WIDTH_PX + BLOCK_PADDING_PX;
   return Math.ceil(Math.max(MIN_BLOCK_WIDTH_PX, byDuration, byLabel));
 }
 
 /**
- * Playhead offset, derived from the geometry the ruler actually renders: every
- * earlier block (plus its gap) and the elapsed fraction of the current block.
+ * Playhead offset from the geometry the ruler actually renders: every earlier
+ * block (plus its gap) and the elapsed fraction of the current block.
  */
-export function playheadOffsetPx(
-  segments: ChordSegment[],
-  currentTime: number,
-): number {
+export function playheadOffsetPx(segments: ChordSegment[], currentTime: number): number {
   let offset = 0;
   for (const segment of segments) {
     const width = blockWidth(segment);
@@ -57,10 +54,20 @@ export function playheadOffsetPx(
   return Math.max(0, offset - TIMELINE_GAP_PX);
 }
 
+function barBoundaries(segments: ChordSegment[], bpm?: number | null): number[] {
+  if (!bpm || bpm <= 0 || segments.length === 0) return [];
+  const barSeconds = (4 * 60) / bpm;
+  const lastEnd = segments[segments.length - 1].end;
+  const times: number[] = [];
+  for (let time = barSeconds; time < lastEnd; time += barSeconds) times.push(time);
+  return times;
+}
+
 export default function ChordTimeline({
   segments,
   currentTime,
   activeIndex,
+  bpm,
   editingIndex,
   saving,
   error,
@@ -68,12 +75,27 @@ export default function ChordTimeline({
   onCancel,
   onChoose,
 }: ChordTimelineProps) {
+  const timelineRef = useRef<HTMLDivElement>(null);
   const widths = segments.map(blockWidth);
   const editing = editingIndex === null ? null : segments[editingIndex];
+  const bars = barBoundaries(segments, bpm);
+
+  useEffect(() => {
+    const timeline = timelineRef.current;
+    const active = timeline?.children[activeIndex] as HTMLElement | undefined;
+    if (!timeline || !active || activeIndex < 0) return;
+    const left = active.offsetLeft + active.offsetWidth / 2 - timeline.clientWidth / 2;
+    if (typeof timeline.scrollTo === "function") {
+      timeline.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
+    } else {
+      timeline.scrollLeft = Math.max(0, left);
+    }
+  }, [activeIndex, segments.length]);
 
   return (
     <div className="timeline-wrap">
       <div
+        ref={timelineRef}
         className="timeline"
         role="group"
         aria-label="Chord timeline"
@@ -95,8 +117,16 @@ export default function ChordTimeline({
             aria-current={index === activeIndex ? "true" : undefined}
             onClick={() => onEdit(index)}
           >
-            {formatTime(segment.start)} {segment.chord}
+            {segment.chord}
           </button>
+        ))}
+        {bars.map((time) => (
+          <span
+            key={time}
+            className="bar-line"
+            style={{ left: `${playheadOffsetPx(segments, time)}px` }}
+            aria-hidden="true"
+          />
         ))}
         {activeIndex >= 0 && segments.length ? (
           <span
@@ -108,27 +138,16 @@ export default function ChordTimeline({
       </div>
 
       {editing ? (
-        <div
-          className="chord-picker"
-          role="group"
-          aria-label="Choose a replacement chord"
-        >
+        <div className="chord-picker" role="group" aria-label="Choose a replacement chord">
           <div className="chord-picker-head">
             <h3>
               Replace {editing.chord} at {formatTime(editing.start)}
             </h3>
-            <button
-              className="text-button"
-              type="button"
-              onClick={onCancel}
-              disabled={saving}
-            >
+            <button className="text-button" type="button" onClick={onCancel} disabled={saving}>
               Cancel
             </button>
           </div>
-          <p className="picker-caption">
-            Only the chord changes. The position in the song stays as detected.
-          </p>
+          <p className="picker-caption">Only the chord changes. The position stays as detected.</p>
           <div className="chord-options" role="listbox" aria-label="Chords">
             {CHORDS.map((chord) => (
               <button
@@ -143,11 +162,7 @@ export default function ChordTimeline({
               </button>
             ))}
           </div>
-          {error ? (
-            <p className="error-note" role="alert">
-              {error}
-            </p>
-          ) : null}
+          {error ? <p className="error-note" role="alert">{error}</p> : null}
           {saving ? <p className="pending-note mono">Saving correction…</p> : null}
         </div>
       ) : null}

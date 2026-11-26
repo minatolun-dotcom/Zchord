@@ -36,6 +36,7 @@ class AnalysisResult(BaseModel):
     segments: list[ChordSegment]
     instrument: str
     model: str
+    bpm: float | None = None
 
 
 class SearchResult(BaseModel):

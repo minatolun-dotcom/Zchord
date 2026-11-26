@@ -36,6 +36,15 @@ def test_voicing_is_six_frets_and_playable():
     )
 
 
+def test_transpose_shifts_root_and_keeps_quality():
+    from server.theory import transpose
+
+    assert transpose("C", 2) == "D"
+    assert transpose("Am", -1) == "G#m"
+    assert transpose("F#7", 5) == "B7"
+    assert transpose("N", 3) == "N"
+
+
 def test_voicing_of_silence_is_all_muted():
     assert voicing("N") == (None,) * 6
 

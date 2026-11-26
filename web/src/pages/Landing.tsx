@@ -30,6 +30,7 @@ export function SiteHeader() {
           <circle cx="11" cy="9" r="2.2" fill="currentColor" />
           <circle cx="21" cy="16" r="2.2" fill="currentColor" />
         </svg>
+        <span>zchord</span>
       </Link>
     </header>
   );

@@ -22,12 +22,13 @@ function px(value: string): number {
   return parsed;
 }
 
-function renderTimeline(currentTime: number, activeIndex: number) {
+function renderTimeline(currentTime: number, activeIndex: number, bpm?: number) {
   return render(
     <ChordTimeline
       segments={manySegments()}
       currentTime={currentTime}
       activeIndex={activeIndex}
+      bpm={bpm}
       editingIndex={null}
       saving={false}
       error={null}
@@ -41,15 +42,16 @@ function renderTimeline(currentTime: number, activeIndex: number) {
 afterEach(() => cleanup());
 
 describe("ChordTimeline", () => {
-  it("keeps all 64 short labels readable and derives the playhead from rendered widths", () => {
+  it("shows only bold chord names and keeps every block readable", () => {
     const { container } = renderTimeline(10.5, 10);
     const blocks = screen.getAllByRole("button", { name: /^Change chord/ });
     expect(blocks).toHaveLength(SEGMENT_COUNT);
+    expect(blocks[10]).toHaveTextContent("Am");
+    expect(blocks[10].textContent).not.toMatch(/\d+:\d\d/);
 
     const widths = blocks.map((block) => px(block.style.width));
     expect(widths.every((width) => width > 0)).toBe(true);
     expect(Math.min(...widths)).toBeGreaterThanOrEqual(72);
-    expect(screen.getByText("0:10 Am")).toBeInTheDocument();
     expect(blocks[10]).toHaveClass("is-active");
     expect(blocks[10]).toHaveAttribute("aria-current", "true");
     expect(container.querySelector(".timeline")).toHaveAttribute("tabindex", "0");
@@ -75,5 +77,14 @@ describe("ChordTimeline", () => {
     const playhead = container.querySelector<HTMLElement>(".playhead");
     expect(playhead).not.toBeNull();
     expect(px(playhead!.style.left)).toBeCloseTo(expectedLeft, 5);
+  });
+
+  it("draws bar separators from the song tempo", () => {
+    const { container } = renderTimeline(3, 3, 120);
+    const lines = container.querySelectorAll(".bar-line");
+    // Four beats per bar at 120 BPM = one bar every two seconds.
+    expect(lines.length).toBeGreaterThanOrEqual(4);
+    const positions = Array.from(lines).map((line) => px((line as HTMLElement).style.left));
+    expect(positions[0]).toBeGreaterThan(0);
   });
 });

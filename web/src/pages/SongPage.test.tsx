@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MUSIC_FACTS } from "../components/LoadingBeat";
 import type { SongResponse, Status } from "../types";
 import SongPage from "./SongPage";
 
@@ -36,6 +37,7 @@ function song(status: Status, overrides: Partial<SongResponse> = {}): SongRespon
             ],
             instrument: "guitar",
             model: "baseline",
+            bpm: 120,
           }
         : null,
     status,
@@ -49,6 +51,10 @@ function renderSong() {
       <SongPage />
     </MemoryRouter>,
   );
+}
+
+function block(chord: string, time: string) {
+  return screen.getByRole("button", { name: `Change chord ${chord} at ${time}` });
 }
 
 afterEach(() => {
@@ -67,6 +73,7 @@ beforeEach(() => {
     ],
     instrument: "guitar",
     model: "baseline",
+    bpm: 120,
   });
   mocks.fetch.mockResolvedValue({
     ok: true,
@@ -79,7 +86,7 @@ describe("SongPage", () => {
   it("shows chord blocks and saves a corrected chord", async () => {
     renderSong();
 
-    fireEvent.click(await screen.findByText("0:00 C"));
+    fireEvent.click(await screen.findByRole("button", { name: "Change chord C at 0:00" }));
     fireEvent.click(screen.getByRole("option", { name: "G" }));
 
     await waitFor(() => expect(mocks.saveSegments).toHaveBeenCalled());
@@ -87,10 +94,10 @@ describe("SongPage", () => {
       songId,
       expect.arrayContaining([expect.objectContaining({ start: 0, chord: "G" })]),
     );
-    expect(await screen.findByText("0:00 G")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Change chord G at 0:00" })).toBeInTheDocument();
   });
 
-  it("polls while queued and stops once the job is ready", async () => {
+  it("polls while queued, showing an animated beat and a music fact", async () => {
     vi.useFakeTimers();
     mocks.getSong
       .mockResolvedValueOnce(song("queued"))
@@ -102,12 +109,14 @@ describe("SongPage", () => {
     });
     expect(mocks.getSong).toHaveBeenCalledTimes(1);
     expect(screen.getByText(/preparing your song/i)).toBeInTheDocument();
+    expect(screen.getByTestId("loading-beat")).toBeInTheDocument();
+    expect(MUSIC_FACTS.some((fact) => screen.queryByText(fact) !== null)).toBe(true);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1000);
     });
     expect(mocks.getSong).toHaveBeenCalledTimes(2);
-    expect(screen.getByText("0:00 C")).toBeInTheDocument();
+    expect(block("C", "0:00")).toBeInTheDocument();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5000);
@@ -127,11 +136,8 @@ describe("SongPage", () => {
     });
 
     expect(screen.getByText(/song not found/i)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /back to start/i })).toHaveAttribute(
-      "href",
-      "/",
-    );
-    expect(screen.queryByText(/0:00 C/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /back to start/i })).toHaveAttribute("href", "/");
+    expect(screen.queryByRole("button", { name: "Change chord C at 0:00" })).not.toBeInTheDocument();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(7000);
@@ -161,7 +167,7 @@ describe("SongPage", () => {
       await vi.advanceTimersByTimeAsync(1000);
     });
     expect(mocks.getSong).toHaveBeenCalledTimes(3);
-    expect(screen.getByText("0:00 C")).toBeInTheDocument();
+    expect(block("C", "0:00")).toBeInTheDocument();
   });
 
   it("gives up only after three bounded retries", async () => {
@@ -199,33 +205,46 @@ describe("SongPage", () => {
 
   it("follows the audio playhead when the song seeks", async () => {
     const { container } = renderSong();
-    const block = await screen.findByText("0:00 C");
-    expect(block).toHaveClass("is-active");
+    const active = await screen.findByRole("button", { name: "Change chord C at 0:00" });
+    expect(active).toHaveClass("is-active");
 
     const audio = container.querySelector("audio");
-    expect(audio).toHaveAttribute(
-      "src",
-      `/api/songs/${songId}/audio`,
-    );
+    expect(audio).toHaveAttribute("src", `/api/songs/${songId}/audio`);
     if (!audio) throw new Error("audio element missing");
     audio.currentTime = 2.5;
     fireEvent.timeUpdate(audio);
 
-    expect(screen.getByText("0:02 G")).toHaveClass("is-active");
-    expect(block).not.toHaveClass("is-active");
+    expect(screen.getByRole("button", { name: "Change chord G at 0:02" })).toHaveClass("is-active");
+    expect(active).not.toHaveClass("is-active");
   });
 
-  it("draws the active chord's fingering from the theory route", async () => {
-    renderSong();
+  it("places the transport directly below the waveform stage", async () => {
+    const { container } = renderSong();
+    await screen.findByRole("button", { name: "Change chord C at 0:00" });
+    const stage = container.querySelector(".song-stage") as HTMLElement;
+    const transport = container.querySelector(".transport") as HTMLElement;
+    const rail = container.querySelector(".chord-rail") as HTMLElement;
+    expect(stage).not.toBeNull();
+    expect(transport).not.toBeNull();
+    expect(rail).not.toBeNull();
+    expect(stage.compareDocumentPosition(transport) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(transport.compareDocumentPosition(rail) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 
-    expect(await screen.findByText("3 2 0 0 0 3")).toBeInTheDocument();
-    expect(mocks.fetch).toHaveBeenCalledWith("/api/theory/voicing?chord=C");
-    expect(screen.getByRole("img", { name: /fretboard diagram for c/i })).toBeInTheDocument();
+  it("transposes chords and applies the capo on top", async () => {
+    renderSong();
+    expect(await screen.findByRole("button", { name: "Change chord C at 0:00" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /transpose up/i }));
+    expect(await screen.findByRole("button", { name: "Change chord C# at 0:00" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /capo up/i }));
+    expect(await screen.findByRole("button", { name: "Change chord D at 0:00" })).toBeInTheDocument();
   });
 
   it("switches between the wave, grid and chord views", async () => {
     renderSong();
-    expect(await screen.findByText("0:00 C")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Change chord C at 0:00" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: "Grid" }));
     expect(screen.getByRole("tab", { name: "Grid" })).toHaveAttribute("aria-selected", "true");
@@ -236,14 +255,19 @@ describe("SongPage", () => {
     expect(screen.queryByRole("group", { name: /chord grid/i })).not.toBeInTheDocument();
   });
 
+  it("draws the active chord's fingering from the theory route", async () => {
+    renderSong();
+
+    expect(await screen.findByText("3 2 0 0 0 3")).toBeInTheDocument();
+    expect(mocks.fetch).toHaveBeenCalledWith("/api/theory/voicing?chord=C");
+    expect(screen.getByRole("img", { name: /fretboard diagram for c/i })).toBeInTheDocument();
+  });
+
   it("marks every instrument except acoustic guitar as coming later", async () => {
     renderSong();
 
-    expect(await screen.findByText("0:00 C")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /acoustic guitar/i })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(await screen.findByRole("button", { name: "Change chord C at 0:00" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /acoustic guitar/i })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getAllByRole("button", { name: /coming later/i })).toHaveLength(5);
   });
 });

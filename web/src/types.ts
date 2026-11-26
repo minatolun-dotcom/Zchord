@@ -11,6 +11,7 @@ export interface AnalysisResult {
   segments: ChordSegment[];
   instrument: string;
   model: string;
+  bpm?: number | null;
 }
 
 export interface SongMeta {

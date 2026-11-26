@@ -1475,6 +1475,143 @@ body {
   .transport-progress { order: 5; width: 100%; flex-basis: 100%; }
 }
 
+/* Refinements ------------------------------------------------------------- */
+
+.brand span {
+  font-weight: 600;
+  font-size: 1rem;
+  letter-spacing: 0;
+}
+
+.landing-console .rights-notice {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.loading-beat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-4) auto;
+}
+
+.beat-orbit {
+  display: flex;
+  align-items: flex-end;
+  gap: 7px;
+  height: 44px;
+}
+
+.beat-dot {
+  width: 9px;
+  height: 10px;
+  border-radius: 6px;
+  background: var(--accent);
+  animation: beat-rise 900ms var(--ease-out) infinite alternate;
+}
+
+.beat-dot:nth-child(2) {
+  animation-delay: 150ms;
+}
+
+.beat-dot:nth-child(3) {
+  animation-delay: 300ms;
+}
+
+.loading-fact {
+  max-width: 54ch;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+  text-align: center;
+  text-wrap: pretty;
+}
+
+@keyframes beat-rise {
+  from { height: 10px; opacity: 0.55; }
+  to { height: 42px; opacity: 1; }
+}
+
+.key-controls {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-4);
+  margin-top: var(--space-2);
+}
+
+.key-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper-raised);
+}
+
+.key-label {
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+}
+
+.key-group button {
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--paper-sunken);
+  color: var(--ink);
+  line-height: 1;
+  transition: border-color 150ms var(--ease-out), transform 150ms var(--ease-out);
+}
+
+.key-group button:hover {
+  border-color: var(--accent);
+  transform: scale(1.08);
+}
+
+.key-group strong {
+  min-width: 2ch;
+  text-align: center;
+  font-size: 0.9rem;
+}
+
+.chord-block {
+  font-weight: 700;
+  font-size: 1rem;
+  text-align: center;
+}
+
+.bar-line {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--accent);
+  opacity: 0.32;
+  pointer-events: none;
+}
+
+.fretboard,
+.diagram-card .fretboard {
+  max-width: 180px;
+}
+
+.diagram-focus .fretboard {
+  max-width: 220px;
+}
+
+.diagram-card {
+  min-width: 150px;
+  padding: var(--space-2);
+}
+
+.transport {
+  margin-bottom: var(--space-3);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

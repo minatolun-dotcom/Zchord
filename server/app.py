@@ -166,6 +166,15 @@ def song_audio(song_id: str) -> FileResponse:
     return FileResponse(wav_path, media_type="audio/wav")
 
 
+@app.get("/api/theory/transpose", response_model=str)
+def transpose_chord(
+    chord: str = Query(..., min_length=1, max_length=64),
+    semitones: int = Query(0, ge=-24, le=24),
+) -> str:
+    """Transpose a chord symbol for the capo/transpose controls."""
+    return theory.transpose(chord, semitones)
+
+
 @app.get("/api/songs/{song_id}/waveform", response_model=list[float])
 def song_waveform(
     song_id: str,

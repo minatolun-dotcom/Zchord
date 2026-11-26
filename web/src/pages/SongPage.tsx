@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { api } from "../api";
+import { transposeChord } from "../chords";
 import ChordTimeline from "../components/ChordTimeline";
 import FretboardDiagram from "../components/FretboardDiagram";
 import InstrumentSwitcher from "../components/InstrumentSwitcher";
+import LoadingBeat from "../components/LoadingBeat";
 import Player, { formatTime } from "../components/Player";
 import StatusBadge from "../components/StatusBadge";
 import Waveform from "../components/Waveform";
@@ -77,6 +79,8 @@ export default function SongPage() {
   const [saving, setSaving] = useState(false);
   const [correctionError, setCorrectionError] = useState<string | null>(null);
   const [view, setView] = useState<View>("wave");
+  const [transpose, setTranspose] = useState(0);
+  const [capo, setCapo] = useState(0);
 
   useEffect(() => {
     if (!id) {
@@ -130,8 +134,9 @@ export default function SongPage() {
   async function chooseChord(chord: string) {
     if (editingIndex === null) return;
     const index = editingIndex;
+    const baseChord = transposeChord(chord, -(transpose + capo));
     const next = segments.map((segment, position) =>
-      position === index ? { ...segment, chord, confidence: 1 } : segment,
+      position === index ? { ...segment, chord: baseChord, confidence: 1 } : segment,
     );
     setSaving(true);
     setCorrectionError(null);
@@ -152,6 +157,15 @@ export default function SongPage() {
     }
   }
 
+  const bpm = song?.analysis?.bpm ?? null;
+  const displaySegments = useMemo(
+    () => segments.map((segment) => ({
+      ...segment,
+      chord: transposeChord(segment.chord, transpose + capo),
+    })),
+    [segments, transpose, capo],
+  );
+
   if (missing) {
     return (
       <SongShell>
@@ -166,9 +180,7 @@ export default function SongPage() {
     return (
       <SongShell>
         <StatePage title="The song could not be opened">
-          <p className="error-note" role="alert">
-            {loadError}
-          </p>
+          <p className="error-note" role="alert">{loadError}</p>
         </StatePage>
       </SongShell>
     );
@@ -176,8 +188,7 @@ export default function SongPage() {
 
   const meta = song?.meta;
   const status = meta?.status;
-  const duration =
-    meta?.duration ?? (segments.length ? segments[segments.length - 1].end : null);
+  const duration = meta?.duration ?? (segments.length ? segments[segments.length - 1].end : null);
 
   if (!song || !status || status === "queued" || status === "processing") {
     return (
@@ -189,6 +200,7 @@ export default function SongPage() {
               ? "Reading the chords and lining them up with the beat."
               : "Your song is in the queue. This page updates on its own."}
           </p>
+          <LoadingBeat />
           {status ? <StatusBadge status={status} /> : <p className="pending-note mono">Looking for the song…</p>}
         </div>
       </SongShell>
@@ -199,22 +211,24 @@ export default function SongPage() {
     return (
       <SongShell>
         <StatePage title="Analysis didn't finish">
-          <p className="error-note" role="alert">
-            {meta.error || "The audio could not be analyzed."}
-          </p>
+          <p className="error-note" role="alert">{meta.error || "The audio could not be analyzed."}</p>
         </StatePage>
       </SongShell>
     );
   }
 
-  let activeIndex = segments.findIndex(
+  let activeIndex = displaySegments.findIndex(
     (segment) => currentTime >= segment.start && currentTime < segment.end,
   );
-  if (activeIndex < 0 && segments.length) {
-    activeIndex = currentTime >= segments[segments.length - 1].end ? segments.length - 1 : 0;
+  if (activeIndex < 0 && displaySegments.length) {
+    activeIndex =
+      currentTime >= displaySegments[displaySegments.length - 1].end
+        ? displaySegments.length - 1
+        : 0;
   }
-  const activeChord = segments[activeIndex]?.chord ?? "N";
-  const diagrams = nearbyChords(segments, activeIndex);
+  const displayChord = displaySegments[activeIndex]?.chord ?? "N";
+  const shapeChord = transposeChord(displayChord, -capo);
+  const diagrams = nearbyChords(displaySegments, activeIndex);
 
   return (
     <SongShell>
@@ -230,6 +244,7 @@ export default function SongPage() {
             <span className="mono">
               {meta.source === "youtube" ? "YouTube audio" : "Uploaded audio"}
               {duration && duration > 0 ? ` · ${formatTime(duration)}` : ""}
+              {bpm ? ` · ${Math.round(bpm)} BPM` : ""}
             </span>
           </div>
           <div className="view-switch" role="tablist" aria-label="Chord view">
@@ -248,19 +263,34 @@ export default function SongPage() {
           </div>
         </header>
 
+        <div className="key-controls" aria-label="Key and capo">
+          <div className="key-group">
+            <span className="key-label">Key</span>
+            <button type="button" aria-label="Transpose down" onClick={() => setTranspose((value) => Math.max(-12, value - 1))}>−</button>
+            <strong className="mono">{transpose > 0 ? `+${transpose}` : transpose}</strong>
+            <button type="button" aria-label="Transpose up" onClick={() => setTranspose((value) => Math.min(12, value + 1))}>+</button>
+          </div>
+          <div className="key-group">
+            <span className="key-label">Capo</span>
+            <button type="button" aria-label="Capo down" onClick={() => setCapo((value) => Math.max(0, value - 1))}>−</button>
+            <strong className="mono">{capo}</strong>
+            <button type="button" aria-label="Capo up" onClick={() => setCapo((value) => Math.min(12, value + 1))}>+</button>
+          </div>
+        </div>
+
         <div className="song-stage" key={view}>
           {view === "wave" && (
             <>
               <Waveform songId={id} duration={duration} currentTime={currentTime} />
               <div className="stage-caption mono">
                 <span>{formatTime(currentTime)}</span>
-                <span>{activeChord === "N" ? "no chord" : activeChord}</span>
+                <span>{displayChord === "N" ? "no chord" : displayChord}</span>
               </div>
             </>
           )}
           {view === "grid" && (
             <div className="chord-grid" role="group" aria-label="Chord grid">
-              {segments.map((segment, index) => (
+              {displaySegments.map((segment, index) => (
                 <button
                   key={`${segment.start}-${index}`}
                   type="button"
@@ -268,25 +298,27 @@ export default function SongPage() {
                   onClick={() => setEditingIndex(index)}
                 >
                   <strong>{segment.chord}</strong>
-                  <span className="mono">{formatTime(segment.start)}</span>
                 </button>
               ))}
             </div>
           )}
           {view === "diagrams" && (
             <div className="diagram-focus">
-              <FretboardDiagram chord={activeChord} />
-              <span className="mono">{activeChord === "N" ? "No chord" : `${activeChord} · ${formatTime(currentTime)}`}</span>
+              <FretboardDiagram chord={shapeChord} />
+              <span className="mono">{displayChord === "N" ? "No chord" : `${displayChord} · ${formatTime(currentTime)}`}</span>
             </div>
           )}
         </div>
 
+        <Player songId={id} duration={duration} onTimeChange={setCurrentTime} />
+
         <section className="chord-rail" aria-label="Chord timeline">
-          {segments.length ? (
+          {displaySegments.length ? (
             <ChordTimeline
-              segments={segments}
+              segments={displaySegments}
               currentTime={currentTime}
               activeIndex={activeIndex}
+              bpm={bpm}
               editingIndex={editingIndex}
               saving={saving}
               error={correctionError}
@@ -300,16 +332,17 @@ export default function SongPage() {
         </section>
 
         <section className="diagram-strip" aria-label="Nearby chord fingerings">
-          {diagrams.map((chord, index) => (
-            <div className={`diagram-card${chord === activeChord ? " is-active" : ""}`} key={`${chord}-${index}`}>
-              <span className="diagram-label mono">{chord}</span>
-              <FretboardDiagram chord={chord} showCaption={chord === activeChord} />
-            </div>
-          ))}
+          {diagrams.map((chord, index) => {
+            const shape = transposeChord(chord, -capo);
+            return (
+              <div className={`diagram-card${chord === displayChord ? " is-active" : ""}`} key={`${chord}-${index}`}>
+                <span className="diagram-label mono">{chord}</span>
+                <FretboardDiagram chord={shape} showCaption={chord === displayChord} />
+              </div>
+            );
+          })}
           <InstrumentSwitcher />
         </section>
-
-        <Player songId={id} duration={duration} onTimeChange={setCurrentTime} />
       </div>
     </SongShell>
   );
