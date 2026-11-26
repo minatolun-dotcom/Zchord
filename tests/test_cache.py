@@ -1,4 +1,4 @@
-"""The analysis cache follows audio and engine identity, never display mode."""
+"""The analysis cache follows audio, engine id/version and config version, never mode."""
 
 import pytest
 
@@ -17,27 +17,44 @@ def cache_dir(tmp_path, monkeypatch):
 def test_cache_key_changes_with_engine(tmp_path):
     wav = tmp_path / "a.wav"
     wav.write_bytes(b"x")
-    assert cache.cache_key(wav, "legacy", TuningConfig()) != cache.cache_key(
-        wav, "nnls_v2", TuningConfig()
+    assert cache.cache_key(wav, "legacy", "1", TuningConfig()) != cache.cache_key(
+        wav, "nnls_v2", "1", TuningConfig()
     )
 
 
-def test_cache_key_tracks_audio_and_versions_but_not_display_mode(tmp_path):
+def test_cache_key_separates_engine_id_at_same_version(tmp_path):
     wav = tmp_path / "a.wav"
     wav.write_bytes(b"x")
-    baseline = cache.cache_key(wav, "legacy", TuningConfig())
+    assert cache.cache_key(wav, "legacy", "1", TuningConfig()) != cache.cache_key(
+        wav, "nnls_v2", "1", TuningConfig()
+    )
 
-    assert baseline == cache.cache_key(wav, "legacy", TuningConfig())
+
+def test_cache_key_separates_engine_version_at_same_id(tmp_path):
+    wav = tmp_path / "a.wav"
+    wav.write_bytes(b"x")
+    assert cache.cache_key(wav, "legacy", "1", TuningConfig()) != cache.cache_key(
+        wav, "legacy", "2", TuningConfig()
+    )
+
+
+def test_cache_key_tracks_audio_and_config_version_but_not_display_mode(tmp_path):
+    wav = tmp_path / "a.wav"
+    wav.write_bytes(b"x")
+    advanced = TuningConfig(vocabulary_mode="advanced")
+    baseline = cache.cache_key(wav, "legacy", "1", advanced)
+
+    assert baseline == cache.cache_key(wav, "legacy", "1", TuningConfig())
 
     other_audio = tmp_path / "b.wav"
     other_audio.write_bytes(b"y")
-    assert baseline != cache.cache_key(other_audio, "legacy", TuningConfig())
-    assert baseline != cache.cache_key(wav, "legacy-v2", TuningConfig())
-    assert baseline != cache.cache_key(wav, "legacy", TuningConfig(version=2))
+    assert baseline != cache.cache_key(other_audio, "legacy", "1", advanced)
+    assert baseline != cache.cache_key(wav, "legacy", "1", TuningConfig(version=2))
 
     # Display mode is a view-time mapping: it cannot invalidate an analysis.
-    assert baseline == cache.cache_key(
-        wav, "legacy", TuningConfig(vocabulary_mode="beginner")
+    beginner = TuningConfig(vocabulary_mode="beginner")
+    assert cache.cache_key(wav, "legacy", "1", beginner) == cache.cache_key(
+        wav, "legacy", "1", advanced
     )
 
 
@@ -63,7 +80,7 @@ def test_write_and_read_cached_round_trip(cache_dir):
     )
     wav = cache_dir.parent / "audio.wav"
     wav.write_bytes(b"RIFF")
-    key = cache.cache_key(wav, "nnls_v2", TuningConfig())
+    key = cache.cache_key(wav, "nnls_v2", "2", TuningConfig())
 
     cache.write_cached(key, result)
 

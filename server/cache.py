@@ -1,10 +1,11 @@
 """Content-addressed cache for stored chord analyses.
 
-A cache key is SHA-256 over the WAV bytes, the engine identity/version and the
-tuning-config version. Display mode is deliberately absent: it is a view-time
-mapping of one rich analysis, never an analysis input, so switching modes must
-not invalidate a cached result. Cached analyses are JSON files under
-``data/cache/`` and are replaced atomically.
+A cache key is SHA-256 over the WAV bytes, the engine id, the engine version
+and the tuning-config version. Both engine tokens are required: two engines at
+the same version must not share a cached analysis. Display mode is deliberately
+absent: it is a view-time mapping of one rich analysis, never an analysis
+input, so switching modes must not invalidate a cached result. Cached analyses
+are JSON files under ``data/cache/`` and are replaced atomically.
 """
 
 from __future__ import annotations
@@ -21,11 +22,15 @@ from server.tuning import TuningConfig
 CACHE_DIR: Path = server_config.ROOT / "data" / "cache"
 
 
-def cache_key(wav_path: Path, engine_version: str, config: TuningConfig) -> str:
-    """Return a stable SHA-256 key for audio + engine version + config version."""
+def cache_key(
+    wav_path: Path, engine_id: str, engine_version: str, config: TuningConfig
+) -> str:
+    """Return a stable SHA-256 key for audio + engine id/version + config version."""
     digest = hashlib.sha256()
     digest.update(Path(wav_path).read_bytes())
-    digest.update(b"\x00engine:")
+    digest.update(b"\x00engine-id:")
+    digest.update(engine_id.encode("utf-8"))
+    digest.update(b"\x00engine-version:")
     digest.update(engine_version.encode("utf-8"))
     digest.update(b"\x00config:")
     digest.update(str(config.version).encode("ascii"))
