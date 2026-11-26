@@ -1,25 +1,25 @@
 ---
 name: Zchord
-description: A calm workbench for music — chord timelines and guitar fingerings, local-first.
+description: A dark practice console — chord timelines, real waveform and guitar fingerings, local-first.
 colors:
-  paper: "#f7f3ec"
-  paper-raised: "#fffdf8"
-  paper-sunken: "#efe9de"
-  ink: "#211d18"
-  ink-soft: "#5d5549"
-  accent: "#b14f28"
-  accent-soft: "#f2e2d5"
-  on-accent: "#fffaf4"
-  line: "#dcd2c4"
+  paper: "#0c1522"
+  paper-raised: "#152238"
+  paper-sunken: "#09111c"
+  ink: "#f2f6fb"
+  ink-soft: "#a8b8cc"
+  accent: "#f1c453"
+  accent-soft: "#3a321d"
+  on-accent: "#161b12"
+  line: "#2a3b52"
 typography:
   display:
-    fontFamily: "Iowan Old Style, Palatino Linotype, Georgia, serif"
-    fontSize: "3.25rem"
-    fontWeight: 400
-    lineHeight: 1.05
-    letterSpacing: "-0.02em"
+    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1.05rem"
+    fontWeight: 600
+    lineHeight: 1.3
+    letterSpacing: "0em"
   body:
-    fontFamily: "Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif"
+    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
     fontSize: "1rem"
     fontWeight: 400
     lineHeight: 1.6
@@ -31,8 +31,8 @@ typography:
     lineHeight: 1.5
     letterSpacing: "0.01em"
 rounded:
-  sm: "4px"
-  md: "10px"
+  sm: "7px"
+  md: "12px"
   lg: "16px"
 spacing:
   xs: "4px"
@@ -45,96 +45,79 @@ components:
   button-primary:
     backgroundColor: "{colors.accent}"
     textColor: "{colors.on-accent}"
-    rounded: "{rounded.sm}"
-    padding: "14px 22px"
+    rounded: "999px"
+    padding: "11px 24px"
   button-quiet:
-    backgroundColor: "{colors.paper-raised}"
+    backgroundColor: "transparent"
     textColor: "{colors.ink}"
-    rounded: "{rounded.sm}"
-    padding: "14px 22px"
+    rounded: "999px"
+    padding: "12px 22px"
   card:
     backgroundColor: "{colors.paper-raised}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.lg}"
-    padding: "32px"
+    rounded: "{rounded.md}"
+    padding: "16px"
   input:
-    backgroundColor: "{colors.paper-raised}"
+    backgroundColor: "transparent"
     textColor: "{colors.ink}"
-    rounded: "{rounded.sm}"
-    padding: "14px 16px"
+    rounded: "999px"
+    padding: "12px 0"
 ---
 
 # Design System: Zchord
 
 ## Overview
 
-The world is a **workbench for music**: warm paper, deep ink, one copper accent, and the quiet
-precision of a luthier's bench. It is an Operate surface — the visitor is here to get a job done,
-so hierarchy and legibility outrank expression. Character lives in the details: a monospace
-column of timings, real fretboard drawings, generous margins, and small, deliberate motion.
-No gray boxes, no generic dashboard chrome, no gradient buttons.
+The world is a **practice console at night**: deep navy ground, raised slate panels, one amber
+signal for the playhead, active chord and primary action. It is an Operate surface — the visitor
+is here to find the chords of a song and play along, so scanability and timing legibility outrank
+expression. The reference for craft is the Chord.ai app's density and calm; no Chord.ai images,
+icons or code are used.
 
 ## Colors
 
-Warm off-white surfaces (`paper`, `paper-raised`) sit above a slightly sunken `paper-sunken` for
-insets and the page ground. `ink` carries headings and chord symbols; `ink-soft` carries supporting
-copy and metadata. `accent` (copper) is the *only* chromatic accent: it marks the active control,
-the playhead, and the one primary action. `accent-soft` is its wash for selected states. `line` is
-a warm hairline, never a gray border. Text on paper always clears 4.5:1; white-on-copper is used
-only for the primary button.
+`paper` is the dark ground, `paper-raised` lifts panels, `paper-sunken` recedes into insets.
+`ink` carries titles and chord symbols, `ink-soft` carries metadata. The single amber `accent`
+marks the playhead, the active chord block, the active view tab and the one primary action.
+`accent-soft` is its wash; `on-accent` is dark ink on amber. `line` is a cool hairline. All body
+and placeholder pairs clear 4.5:1.
 
 ## Typography
 
-A serif display face sets the one hero line, like the title page of a songbook. Body copy is a
-neutral system sans. **Monospace is reserved for timings, chord symbols, ids, and counts** — never
-for headings or sentences. Spacing between label and value is generous; numbers line up on their
-digits.
+One system sans carries the whole interface — no display serif, no kicker labels. Chord symbols,
+timings, frets and counts use the mono face with tabular numerals. Song titles are short, single
+line and ellipsized rather than wrapped.
 
-## Layout
+## Landing
 
-A centered, max-width workbench column with a narrow header. The landing opens with the hero and
-then two source panels side by side (file and YouTube), each with its own quiet instruction and
-one clear action. At tablet width the panels stack; at phone width the hero scales down and the
-panels become full-width. Content never touches the edges of the viewport.
+A single centered search field accepts a song name or a pasted YouTube link; a "Find" action either
+starts analysis of a link or opens the result picker. Beneath it sits one quiet upload control that
+also accepts drag and drop. No hero copy, no specimen diagrams, no explanatory panels. A single
+muted rights line is the only supporting text.
 
-## Elevation & Depth
+## Song console
 
-Declare depth once: cards use a 1px `line` hairline and no shadow. The one floating popover uses a
-soft, warm-tinted shadow instead of a border. There is no full-screen scrim; dismissal is a quiet
-click-away or Escape.
+A top bar holds a back control, the song title with source and duration, and a segmented view
+switch (Wave / Grid / Chords). The stage below is the real waveform for Wave, a bar-by-bar grid for
+Grid, and a large fretboard for Chords. Changing views fades and lifts the stage in. A horizontal
+chord ruler stays visible below the stage; clicking a block opens the correction picker. A row of
+nearby fretboard diagrams and the instrument switcher follows. A custom transport panel has
+back/forward, play/pause, a progress slider, speed cycling and loop.
 
-## Shapes
+## Motion
 
-Corners are small and honest: 4px on inputs and buttons, 10px on chips and small surfaces, and
-16px on the large source cards (the `rounded.lg` token). Fretboard diagrams are drawn as real SVG —
-nut, inlays, strings, frets, and finger dots — with the same ink/accent vocabulary as the rest of
-the app.
+One authored moment: the stage transition when the view changes. Supporting motion is fast and
+functional — playhead tracking, active-chord lift, tab and button feedback, picker entrance.
+Every animation has a reduced-motion alternative that keeps state changes legible.
 
-**Imagery carve-out:** the app fetches no external fonts or imagery on load. The one exception is
-the YouTube search picker's thumbnails: they are requested only after the user opens the picker,
-are opt-in, and are never used for uploaded audio or on page load. The rest of the tool remains
-fully usable offline; a blocked image request degrades to a drawn placeholder, not a broken view.
+## Shapes & depth
 
-## Components
+Inputs and buttons use small radii; panels use 12–16px. Depth is a single 1px hairline plus one
+bounded soft shadow on the search field and picker. No gradient text, no decorative glass, no
+hard offset shadows. Fretboards are real SVG geometry with the same ink/accent vocabulary.
 
-- **Source card** — a warm paper panel with a clear heading, one supporting sentence, and a
-  single primary action at the bottom. The heading carries the weight; no eyebrow labels.
-- **Primary button** — copper with off-white text; hover deepens slightly and lifts 1px; focus
-  shows a warm ring. Quiet buttons are paper with an ink hairline.
-- **Text input** — paper raised, ink hairline, mono only when the value is an id/link/timing;
-  focus uses the accent ring.
-- **Result row** — thumbnail, title, channel, and duration in mono; full row is clickable and
-  keyboard operable.
-- **Rights notice** — small ink-soft text with a hairline divider, always adjacent to YouTube
-  controls; it is information, not a warning banner.
-- **Fretboard SVG** — ink strings/frets, accent finger dots, mono chord label.
+## Imagery carve-out
 
-## Do's and Don'ts
-
-- Do keep the one accent scarce: one primary action per view, plus the active/playhead state.
-- Do use space to separate ideas, and mono for anything that is a number or chord symbol.
-- Do animate only small things (hover lift, popup entrance, playhead) and honor reduced motion.
-- Don't use gray fills, generic card grids, emoji icons, or multiple accent hues.
-- Don't fetch external fonts or imagery on load; the only external images are the opt-in
-  YouTube picker thumbnails described in Shapes.
-- Don't invent usage claims, testimonials, or "AI magic" copy.
+The app fetches no external fonts or imagery on load. The one exception is the YouTube picker's
+thumbnails: requested only after the user opens the picker, opt-in, and never used for uploaded
+audio. The rest works offline; a blocked image degrades to a placeholder.

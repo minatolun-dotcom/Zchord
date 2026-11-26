@@ -2,6 +2,9 @@ import os
 import secrets
 from contextlib import asynccontextmanager
 
+import numpy as np
+import soundfile as sf
+
 from fastapi import (
     BackgroundTasks,
     FastAPI,
@@ -160,6 +163,30 @@ def song_audio(song_id: str) -> FileResponse:
     if not wav_path.is_file():
         raise HTTPException(status_code=404, detail="Audio not found")
     return FileResponse(wav_path, media_type="audio/wav")
+
+
+@app.get("/api/songs/{song_id}/waveform", response_model=list[float])
+def song_waveform(
+    song_id: str,
+    points: int = Query(480, ge=32, le=1200),
+) -> list[float]:
+    """Return amplitude peaks for a compact, real waveform drawing."""
+    song_id = _song_id(song_id)
+    wav_path = config.DATA_DIR / song_id / "audio.wav"
+    if not wav_path.is_file():
+        raise HTTPException(status_code=404, detail="Audio not found")
+    data, _ = sf.read(wav_path, dtype="float32", always_2d=False)
+    if data.ndim > 1:
+        data = data.mean(axis=1)
+    if data.size == 0:
+        return [0.0] * points
+    edges = np.linspace(0, data.size, points + 1, dtype=int)
+    return [
+        float(np.max(np.abs(data[edges[i] : edges[i + 1]])))
+        if edges[i + 1] > edges[i]
+        else 0.0
+        for i in range(points)
+    ]
 
 
 @app.get("/api/songs/{song_id}", response_model=SongResponse)

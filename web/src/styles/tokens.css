@@ -1,24 +1,23 @@
 :root {
-  color-scheme: light;
+  color-scheme: dark;
 
-  /* Surfaces: warm paper, deep ink, one copper accent. */
-  --paper: #f7f3ec;
-  --paper-raised: #fffdf8;
-  --paper-sunken: #efe9de;
-  --ink: #211d18;
-  --ink-soft: #5d5549;
-  --accent: #b14f28;
-  --accent-soft: #f2e2d5;
-  --on-accent: #fffaf4;
-  --line: #dcd2c4;
+  /* A dark practice console: navy ground, raised panels, one amber signal. */
+  --paper: #0c1522;
+  --paper-raised: #152238;
+  --paper-sunken: #09111c;
+  --ink: #f2f6fb;
+  --ink-soft: #a8b8cc;
+  --accent: #f1c453;
+  --accent-soft: #3a321d;
+  --on-accent: #161b12;
+  --line: #2a3b52;
 
-  /* Type: serif for the headline, sans for work, mono for measured things. */
-  --font-display: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --font-display: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-body: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", SFMono-Regular, Menlo, Consolas, monospace;
 
-  --radius-sm: 4px;
-  --radius-md: 10px;
+  --radius-sm: 7px;
+  --radius-md: 12px;
   --radius-lg: 16px;
 
   --space-1: 4px;
@@ -28,7 +27,7 @@
   --space-5: 40px;
   --space-6: 64px;
 
-  --shadow-pop: 0 20px 48px -28px rgba(33, 29, 24, 0.42),
-    0 3px 10px -6px rgba(33, 29, 24, 0.24);
+  --shadow-pop: 0 24px 60px -32px rgba(0, 0, 0, 0.72),
+    0 4px 14px -8px rgba(0, 0, 0, 0.5);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }

@@ -13,11 +13,9 @@ function messageOf(error: unknown): string {
 export default function AudioDropzone({ onUploaded }: Props) {
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [fileName, setFileName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function accept(file: File) {
-    setFileName(file.name);
     setError(null);
     setBusy(true);
     try {
@@ -31,7 +29,7 @@ export default function AudioDropzone({ onUploaded }: Props) {
 
   return (
     <div
-      className={`dropzone${dragging ? " is-dragging" : ""}${busy ? " is-busy" : ""}`}
+      className={`upload-zone${dragging ? " is-dragging" : ""}${busy ? " is-busy" : ""}`}
       onDragOver={(event) => {
         event.preventDefault();
         setDragging(true);
@@ -47,20 +45,17 @@ export default function AudioDropzone({ onUploaded }: Props) {
         if (file && !busy) void accept(file);
       }}
     >
-      <label className="dropzone-label" htmlFor="audio-file">
-        <svg className="dropzone-icon" viewBox="0 0 32 32" aria-hidden="true" fill="none">
+      <label className="upload-button" htmlFor="audio-file">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none">
           <path
-            d="M16 21V5m0 0-5 5m5-5 5 5M5 22v3a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2v-3"
+            d="M12 16V4m0 0L8 8m4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"
             stroke="currentColor"
-            strokeWidth="1.6"
+            strokeWidth="1.7"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
         </svg>
-        <span className="dropzone-action">
-          {busy ? "Reading your file…" : "Choose an audio file"}
-        </span>
-        <span className="dropzone-hint">or drop it here · mp3, wav, m4a, flac, ogg, webm</span>
+        <span>{busy ? "Reading audio…" : "Upload audio file"}</span>
       </label>
       <input
         id="audio-file"
@@ -73,10 +68,9 @@ export default function AudioDropzone({ onUploaded }: Props) {
           if (file) void accept(file);
         }}
       />
-      {fileName && <p className="file-note mono">{fileName}</p>}
       {error && (
         <p className="error-note" role="alert">
-          {error} Try another file.
+          {error}
         </p>
       )}
     </div>

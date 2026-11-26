@@ -58,8 +58,7 @@ npm --prefix web test -- --run  # React component/unit tests
 npm --prefix web run build      # tsc --noEmit && vite build
 ```
 
-All four gates passed at the time of writing. See
-`.superpowers/sdd/2026-11-26-zchord/task-10-report.md` for exact output.
+All four gates passed at the time of writing.
 
 ## Accuracy
 

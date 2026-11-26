@@ -18,7 +18,13 @@ function isVoicing(value: unknown): value is Voicing {
   );
 }
 
-export default function FretboardDiagram({ chord }: { chord: string }) {
+export default function FretboardDiagram({
+  chord,
+  showCaption = true,
+}: {
+  chord: string;
+  showCaption?: boolean;
+}) {
   const [voicing, setVoicing] = useState<Voicing | null>(null);
   const [unavailable, setUnavailable] = useState(false);
 
@@ -150,10 +156,12 @@ export default function FretboardDiagram({ chord }: { chord: string }) {
           );
         })}
       </svg>
-      <figcaption className="specimen-caption">
-        <span className="specimen-chord mono">{chord}</span>
-        <span className="specimen-frets mono">{caption}</span>
-      </figcaption>
+      {showCaption && (
+        <figcaption className="specimen-caption">
+          <span className="specimen-chord mono">{chord}</span>
+          <span className="specimen-frets mono">{caption}</span>
+        </figcaption>
+      )}
     </figure>
   );
 }

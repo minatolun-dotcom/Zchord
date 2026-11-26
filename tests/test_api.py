@@ -310,3 +310,27 @@ def test_audio_route_streams_validated_song_audio(client):
 def test_audio_route_rejects_bad_id_and_missing_file(client):
     assert client.get("/api/songs/" + "z" * 32 + "/audio").status_code == 400
     assert client.get("/api/songs/" + "5" * 32 + "/audio").status_code == 404
+
+
+def test_waveform_route_returns_real_amplitude_peaks(client):
+    import numpy as np
+    import soundfile as sf
+
+    song_id = "6" * 32
+    wav = config.DATA_DIR / song_id / "audio.wav"
+    wav.parent.mkdir(parents=True, exist_ok=True)
+    t = np.linspace(0, 0.5, 11025, endpoint=False)
+    sf.write(wav, np.sin(2 * np.pi * 220 * t).astype("float32"), 22050)
+
+    r = client.get(f"/api/songs/{song_id}/waveform?points=64")
+
+    assert r.status_code == 200, r.text
+    peaks = r.json()
+    assert len(peaks) == 64
+    assert max(peaks) > 0.5
+    assert all(0 <= peak <= 1 for peak in peaks)
+
+
+def test_waveform_route_validates_id_and_missing_file(client):
+    assert client.get("/api/songs/" + "z" * 32 + "/waveform").status_code == 400
+    assert client.get("/api/songs/" + "7" * 32 + "/waveform").status_code == 404

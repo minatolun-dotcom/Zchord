@@ -223,6 +223,19 @@ describe("SongPage", () => {
     expect(screen.getByRole("img", { name: /fretboard diagram for c/i })).toBeInTheDocument();
   });
 
+  it("switches between the wave, grid and chord views", async () => {
+    renderSong();
+    expect(await screen.findByText("0:00 C")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Grid" }));
+    expect(screen.getByRole("tab", { name: "Grid" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("group", { name: /chord grid/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Chords" }));
+    expect(screen.getAllByRole("img", { name: /fretboard diagram for c/i }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("group", { name: /chord grid/i })).not.toBeInTheDocument();
+  });
+
   it("marks every instrument except acoustic guitar as coming later", async () => {
     renderSong();
 
