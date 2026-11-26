@@ -84,6 +84,23 @@ def test_normalize_symbol_accepts_mirex_style_label():
     assert normalize_symbol("C:(1,3,5,b7,9)") == "C7"
 
 
+def test_normalize_symbol_preserves_quality_with_annotated_alterations():
+    assert normalize_symbol("C7(b9)") == "C7"
+    assert normalize_symbol("Cmaj7(#11)") == "Cmaj7"
+    assert normalize_symbol("C7(#9)") == "C7"
+    assert normalize_symbol("Csus4(no3)") == "Csus4"
+    assert normalize_symbol("C7(1,3,5)") == "C7"
+
+
+def test_annotated_alteration_keeps_chord_tones_and_voicing():
+    assert chord_notes("C7(b9)") == chord_notes("C7")
+    v = voicing("C7(b9)")
+    played = {
+        note_at_fret(DEFAULT_TUNING, i, f) for i, f in enumerate(v) if f is not None
+    }
+    assert set(chord_notes("C7")).issubset(played)
+
+
 def test_normalize_symbol_ignores_slash_bass():
     assert normalize_symbol("C/E") == "C"
 

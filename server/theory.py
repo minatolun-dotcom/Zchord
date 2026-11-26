@@ -81,6 +81,15 @@ _MIREX_QUALITY: dict[frozenset[str], str] = {
     frozenset({"1", "3", "5", "9"}): "add9",
 }
 
+# A parenthesized group is a degree list only when every token is a degree and
+# the root degree "1" is present; "(b9)", "(#11)" and "(no3)" are alterations.
+_DEGREE_TOKENS = frozenset(
+    {
+        "1", "2", "3", "4", "5", "6", "7", "9", "11", "13",
+        "b3", "b5", "b6", "b7", "b9", "#5", "#9", "#11",
+    }
+)
+
 
 def _pitch_class(note: str) -> int:
     match = _PITCH_RE.match(note.strip().replace("♯", "#").replace("♭", "b"))
@@ -175,13 +184,25 @@ def normalize_symbol(raw: str) -> str:
     if rest.startswith("-") and len(rest) > 1:  # "C-maj" style separator
         rest = rest[1:].strip()
 
+    # Read the written suffix without its annotation so alterations like
+    # "7(b9)" keep their explicit quality, then merge in degree-list labels.
+    written_suffix = re.sub(r"\([^)]*\)", "", rest).strip()
+    written = "m" if bare_minus else _quality_from_suffix(written_suffix)
     parenthesized = re.search(r"\(([^)]*)\)", rest)
     if parenthesized:
-        quality = _quality_from_degrees(parenthesized.group(1))
-    elif bare_minus:
-        quality = "m"
+        degrees = frozenset(
+            token.strip().lower().replace("♯", "#").replace("♭", "b")
+            for token in parenthesized.group(1).split(",")
+            if token.strip()
+        )
+        if "1" in degrees and degrees <= _DEGREE_TOKENS:
+            # An unrecognized degree list (e.g. "(1,3,5)") must not erase the
+            # written quality of labels such as "C7(1,3,5)".
+            quality = _quality_from_degrees(parenthesized.group(1)) or written
+        else:
+            quality = written
     else:
-        quality = _quality_from_suffix(rest)
+        quality = written
     if quality == "N":
         return "N"
     return root + quality
