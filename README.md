@@ -52,13 +52,13 @@ explicit YouTube download/search request you initiate.
 ## Test
 
 ```bash
-.venv/bin/python -m pytest -q   # 266 tests
+.venv/bin/python -m pytest -q   # 433 tests
 npm test                        # same Python suite (root wrapper)
-npm --prefix web test -- --run  # React component/unit tests
+npm --prefix web test -- --run  # 75 React component/unit tests
 npm --prefix web run build      # tsc --noEmit && vite build
 ```
 
-All four gates passed at the time of writing.
+All gates passed at the time of writing.
 
 ## Accuracy
 
@@ -68,6 +68,26 @@ are claimed. The metrics, targets (≥80% duration-weighted accuracy, <100 ms me
 boundary error), and the exact command to run once you supply legally held matching
 audio are in `docs/accuracy.md`. Synthetic test fixtures verify the metric code; they
 are not measurements.
+
+## Chord engine v2 (opt-in)
+
+The default engine remains `legacy`. The in-house `nnls_v2` engine is registered in
+the production factory and can be selected for **new** analyses with:
+
+```bash
+REA_CHORD_ENGINE=nnls_v2 npm run dev
+```
+
+The flag is read once at server import; stored analyses keep their own engine
+identity and are never silently re-analysed. Display mode (beginner / intermediate /
+advanced) is a view-time setting and does not re-run audio.
+
+Accuracy v2 is **blocked, not passed**: no paired, checksum-verified GuitarSet audio
+and annotations are present in this checkout, so no number is claimed and the Phase-7
+gate (median improvement with no annotator regressing beyond tolerance) is **not
+evaluable**. Per-metric status, folding rules and the decision record are in
+`docs/accuracy-v2.md`. Switching the default to `nnls_v2` requires separate explicit
+approval and never follows automatically from a benchmark run.
 
 ## Rights and third-party notices
 

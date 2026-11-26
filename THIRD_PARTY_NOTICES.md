@@ -89,6 +89,15 @@ models in this project. `server/recognizer.py` computes its chord templates from
 the note sets in `server/theory.py` at import time, so no third-party model license
 applies to the recognizer itself.
 
+The opt-in `nnls_v2` engine is also in-house code: it uses librosa (ISC) primitives
+plus our own NNLS chroma, key estimation, decoding and segmentation, and ships no
+bundled weights, checkpoints or vendor models. It is registered in
+`server/engine.py` but the **default remains `legacy`**: the Phase-7 accuracy gate
+is blocked/not evaluable in this checkout and a default switch requires separate
+explicit approval (see `docs/accuracy-v2.md`). The benchmark's GuitarSet archives
+are CC BY 4.0, downloaded locally and never bundled; no new third-party asset is
+introduced by v2.
+
 ## YouTube content and thumbnails
 
 YouTube is a service, not a data dependency bundled with the app. Downloading audio
