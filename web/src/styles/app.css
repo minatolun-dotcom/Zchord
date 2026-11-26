@@ -572,7 +572,287 @@ button:disabled {
   margin-top: var(--space-2);
 }
 
-/* Song route placeholder (the full song page lands in the next task) ----- */
+/* Song page --------------------------------------------------------------- */
+
+.song-page {
+  padding-top: clamp(32px, 5vw, 56px);
+}
+
+.song-heading h1 {
+  margin: 0;
+  max-width: 28ch;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 4vw, 3.25rem);
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.song-heading-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 4px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper-raised);
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink-soft);
+}
+
+.status-badge--processing .status-dot,
+.status-badge--ready .status-dot {
+  background: var(--accent);
+}
+
+.status-badge--failed {
+  color: color-mix(in srgb, var(--accent) 78%, var(--ink));
+}
+
+.status-badge--failed .status-dot {
+  background: var(--accent);
+}
+
+.player {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.player audio {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 40px;
+}
+
+.player-timing {
+  flex: 0 0 auto;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+.song-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(280px, 0.9fr);
+  gap: clamp(28px, 4vw, 56px);
+  align-items: start;
+  margin-top: var(--space-5);
+}
+
+.song-panel h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.panel-intro {
+  margin: var(--space-2) 0 var(--space-4);
+  max-width: 52ch;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+.timeline-wrap {
+  position: relative;
+}
+
+.timeline {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  min-height: 96px;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: var(--paper-sunken);
+}
+
+.chord-block {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: var(--space-3) var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--paper-raised);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background-color 150ms var(--ease-out), border-color 150ms var(--ease-out);
+}
+
+.chord-block:hover {
+  border-color: var(--accent);
+}
+
+.chord-block.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.chord-block.is-editing {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.playhead {
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.chord-picker {
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--paper-raised);
+  animation: picker-in 200ms var(--ease-out) both;
+}
+
+.chord-picker-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.chord-picker-head h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.chord-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+  gap: var(--space-1);
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.chord-options button {
+  padding: 6px 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.chord-options button:hover:not(:disabled),
+.chord-options button:focus-visible:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.chord-options button[aria-selected="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.chord-options button:disabled {
+  cursor: not-allowed;
+}
+
+.fretboard-panel {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.fret-mute {
+  fill: none;
+  stroke: var(--ink-soft);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.instrument-switcher {
+  margin: var(--space-5) 0 0;
+  padding: var(--space-4) 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.instrument-switcher legend {
+  padding: 0;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+}
+
+.instrument-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.instrument {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper-raised);
+  color: var(--ink);
+  font-size: 0.85rem;
+}
+
+.instrument.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.instrument-later {
+  color: var(--ink-soft);
+  font-size: 0.7rem;
+  font-weight: 400;
+}
+
+.instrument:disabled {
+  cursor: not-allowed;
+}
+
+/* Loading, failure and not-found states ----------------------------------- */
 
 .loading-page {
   max-width: 56ch;
@@ -587,16 +867,19 @@ button:disabled {
   font-size: clamp(2.2rem, 4vw, 3rem);
   font-weight: 400;
   letter-spacing: -0.025em;
+  text-wrap: balance;
 }
 
 .loading-page p {
   color: var(--ink-soft);
 }
 
-.loading-page .song-id {
+.loading-page .error-note {
   margin-top: var(--space-4);
-  font-size: 0.8rem;
-  overflow-wrap: anywhere;
+}
+
+.loading-page .status-badge {
+  margin-top: var(--space-4);
 }
 
 .loading-page a {
@@ -620,6 +903,10 @@ button:disabled {
     grid-template-columns: 1fr;
   }
 
+  .song-grid {
+    grid-template-columns: 1fr;
+  }
+
   .picker {
     position: static;
     margin-top: var(--space-3);
@@ -639,6 +926,19 @@ button:disabled {
 
   .link-form {
     flex-direction: column;
+  }
+
+  .song-heading-meta {
+    flex-wrap: wrap;
+  }
+
+  .chord-block {
+    padding: var(--space-2) 4px;
+    font-size: 0.78rem;
+  }
+
+  .chord-options {
+    grid-template-columns: repeat(auto-fill, minmax(54px, 1fr));
   }
 
   .site-footer {

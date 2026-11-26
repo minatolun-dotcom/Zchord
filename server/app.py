@@ -12,10 +12,10 @@ from fastapi import (
     UploadFile,
 )
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict
 
-from server import ingest, jobs
-from server.config import BENCHMARK_DIR, DATA_DIR
+from server import config, ingest, jobs, theory
 from server.schemas import (
     AnalysisResult,
     ChordSegment,
@@ -50,8 +50,8 @@ class SongResponse(BaseModel):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    BENCHMARK_DIR.mkdir(parents=True, exist_ok=True)
+    config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+    config.BENCHMARK_DIR.mkdir(parents=True, exist_ok=True)
     yield
 
 
@@ -143,6 +143,23 @@ def youtube_search(q: str = Query(..., min_length=1, max_length=200)) -> list[Se
         return ingest.search_youtube(q)
     except ingest.IngestError as exc:
         raise HTTPException(status_code=400, detail=exc.message) from exc
+
+
+@app.get("/api/theory/voicing", response_model=tuple[int | None, ...])
+def chord_voicing(
+    chord: str = Query(..., min_length=1, max_length=64),
+) -> tuple[int | None, ...]:
+    """Return one fret per guitar string (null means muted) for a chord symbol."""
+    return theory.voicing(chord)
+
+
+@app.get("/api/songs/{song_id}/audio")
+def song_audio(song_id: str) -> FileResponse:
+    song_id = _song_id(song_id)
+    wav_path = config.DATA_DIR / song_id / "audio.wav"
+    if not wav_path.is_file():
+        raise HTTPException(status_code=404, detail="Audio not found")
+    return FileResponse(wav_path, media_type="audio/wav")
 
 
 @app.get("/api/songs/{song_id}", response_model=SongResponse)

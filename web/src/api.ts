@@ -1,4 +1,10 @@
-import type { SearchResult, SongMeta, SongResponse } from "./types";
+import type {
+  AnalysisResult,
+  ChordSegment,
+  SearchResult,
+  SongMeta,
+  SongResponse,
+} from "./types";
 
 async function readJson<T>(response: Response): Promise<T> {
   if (!response.ok) {
@@ -11,7 +17,11 @@ async function readJson<T>(response: Response): Promise<T> {
     } catch {
       // A non-JSON error still deserves a readable message.
     }
-    throw new Error(detail || `Request failed (${response.status}).`);
+    const error = new Error(
+      detail || `Request failed (${response.status}).`,
+    ) as Error & { status?: number };
+    error.status = response.status;
+    throw error;
   }
   return response.json() as Promise<T>;
 }
@@ -39,5 +49,13 @@ export const api = {
 
   getSong(id: string): Promise<SongResponse> {
     return fetch(`/api/songs/${encodeURIComponent(id)}`).then(readJson<SongResponse>);
+  },
+
+  saveSegments(id: string, segments: ChordSegment[]): Promise<AnalysisResult> {
+    return fetch(`/api/songs/${encodeURIComponent(id)}/segments`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ segments }),
+    }).then(readJson<AnalysisResult>);
   },
 };

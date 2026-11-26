@@ -277,3 +277,36 @@ def test_oversized_upload_rejected_before_reading_bytes():
     assert exc.value.status_code == 400
     spool.read.assert_not_called()
     assert not (config.DATA_DIR / ("a" * 32) / "meta.json").exists()
+
+
+def test_voicing_route_returns_six_playable_frets(client):
+    r = client.get("/api/theory/voicing", params={"chord": "C"})
+    assert r.status_code == 200, r.text
+    frets = r.json()
+    assert len(frets) == 6
+    assert all(fret is None or (isinstance(fret, int) and 0 <= fret <= 12) for fret in frets)
+    assert any(fret is not None for fret in frets)
+
+
+def test_voicing_route_mutes_unknown_symbols(client):
+    r = client.get("/api/theory/voicing", params={"chord": "not a chord"})
+    assert r.status_code == 200, r.text
+    assert r.json() == [None] * 6
+
+
+def test_audio_route_streams_validated_song_audio(client):
+    song_id = "4" * 32
+    wav = config.DATA_DIR / song_id / "audio.wav"
+    wav.parent.mkdir(parents=True, exist_ok=True)
+    wav.write_bytes(b"RIFF-local-wav")
+
+    r = client.get(f"/api/songs/{song_id}/audio")
+
+    assert r.status_code == 200, r.text
+    assert r.headers["content-type"].startswith("audio/wav")
+    assert r.content == b"RIFF-local-wav"
+
+
+def test_audio_route_rejects_bad_id_and_missing_file(client):
+    assert client.get("/api/songs/" + "z" * 32 + "/audio").status_code == 400
+    assert client.get("/api/songs/" + "5" * 32 + "/audio").status_code == 404
