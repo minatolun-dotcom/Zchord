@@ -16,3 +16,6 @@ data/
 
 # Harness scratch
 .superpowers/
+
+# Worktrees
+.worktrees/
