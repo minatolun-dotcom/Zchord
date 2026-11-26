@@ -60,13 +60,13 @@ export default function AudioDropzone({ onUploaded }: Props) {
         <span className="dropzone-action">
           {busy ? "Reading your file…" : "Choose an audio file"}
         </span>
-        <span className="dropzone-hint">or drop it here · mp3, wav, m4a, ogg, flac</span>
+        <span className="dropzone-hint">or drop it here · mp3, wav, m4a, flac, ogg, webm</span>
       </label>
       <input
         id="audio-file"
         className="sr-only"
         type="file"
-        accept=".mp3,.wav,.m4a,.aac,.ogg,.flac,audio/*"
+        accept=".mp3,.wav,.m4a,.flac,.ogg,.webm"
         disabled={busy}
         onChange={(event) => {
           const file = event.target.files?.[0];

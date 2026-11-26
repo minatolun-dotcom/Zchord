@@ -1,8 +1,9 @@
 """Frame-level chord recognition from a monophonic WAV file.
 
-CQT chroma is compared against a template for every supported root/quality;
-the best matching display symbol becomes the frame's prediction. Frames with
-no audible energy are dropped entirely, and quiet frames are labelled ``N``.
+CQT chroma is compared against a template for every supported root/quality.
+Frame scores are decoded with a Viterbi transition prior so a plausible chord
+does not flip to another plausible chord every 10 ms. Frames with no audible
+energy are dropped entirely, and quiet frames are forced to ``N``.
 """
 
 from dataclasses import dataclass
@@ -24,6 +25,14 @@ CQT_N_BINS = 7 * BINS_PER_OCTAVE
 # information; exact silence is dropped instead of becoming an ``N`` frame.
 NO_CHORD_ENERGY_THRESHOLD = 0.05
 _MIN_ENERGY = 1e-12
+_MIN_SCORE = 1e-6
+
+# A strong self-transition prior is the spec's "Viterbi transition prior":
+# every other state receives an equal share of the remaining probability.
+TRANSITION_SELF_PROBABILITY = 0.95
+# Emission score given to the N state on frames with audible energy. It is
+# deliberately low so N is only chosen for genuinely quiet passages.
+NO_CHORD_SCORE = 0.01
 
 _ROOTS = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 _PITCH_CLASS = {note: index for index, note in enumerate(_ROOTS)}
@@ -60,6 +69,56 @@ def _templates() -> list[tuple[str, np.ndarray]]:
 
 
 _TEMPLATES = _templates()
+_SYMBOLS = ("N", *(symbol for symbol, _ in _TEMPLATES))
+_NUM_STATES = len(_SYMBOLS)
+TRANSITION_OTHER_PROBABILITY = (1.0 - TRANSITION_SELF_PROBABILITY) / (_NUM_STATES - 1)
+_TEMPLATE_MATRIX = np.stack([template for _, template in _TEMPLATES])
+_LOG_SELF = np.log(TRANSITION_SELF_PROBABILITY)
+_LOG_OTHER = np.log(TRANSITION_OTHER_PROBABILITY)
+
+
+def decode_scores(scores: np.ndarray) -> np.ndarray:
+    """Viterbi-decode a ``(frames, states)`` matrix of non-negative scores.
+
+    Emissions are log scores, zero means "impossible", and transitions use
+    ``TRANSITION_SELF_PROBABILITY`` for a self-loop plus a uniform share of the
+    remainder for every other state. The recurrence walks frames in order (the
+    Viterbi path is sequential), but every frame's state comparison is a single
+    vectorized NumPy operation: O(frames × states) work, never a Python loop
+    over the frames × states × states transition matrix.
+    """
+    scores = np.asarray(scores, dtype=float)
+    if scores.ndim != 2:
+        raise ValueError("scores must be a 2-D (frames, states) array")
+    frames, states = scores.shape
+    if frames == 0:
+        return np.empty(0, dtype=int)
+    if states == 1:
+        return np.zeros(frames, dtype=int)
+
+    log_emissions = np.where(
+        scores > 0,
+        np.log(np.maximum(scores, _MIN_SCORE)),
+        -np.inf,
+    )
+    delta = np.empty_like(log_emissions)
+    back = np.empty((frames, states), dtype=np.int16)
+    state_axis = np.arange(states, dtype=np.int16)
+    delta[0] = log_emissions[0] - np.log(states)
+    for frame in range(1, frames):
+        previous = delta[frame - 1]
+        stay = previous + _LOG_SELF
+        best_value = float(previous.max()) + _LOG_OTHER
+        best_state = np.int16(previous.argmax())
+        changed = best_value > stay
+        back[frame] = np.where(changed, best_state, state_axis)
+        delta[frame] = log_emissions[frame] + np.maximum(stay, best_value)
+
+    path = np.empty(frames, dtype=np.int16)
+    path[-1] = int(delta[-1].argmax())
+    for frame in range(frames - 1, 0, -1):
+        path[frame - 1] = back[frame, path[frame]]
+    return path.astype(int, copy=False)
 
 
 def predict_chords(wav_path: Path) -> list[FramePrediction]:
@@ -82,35 +141,37 @@ def predict_chords(wav_path: Path) -> list[FramePrediction]:
         norm=None,
     )
 
-    frames: list[FramePrediction] = []
-    for index, frame_chroma in enumerate(chroma.T):
-        energy = float(frame_chroma.sum())
-        if energy <= _MIN_ENERGY:  # no audio at all: emit no frame
-            continue
-        if energy < NO_CHORD_ENERGY_THRESHOLD:
-            frames.append(
-                FramePrediction(
-                    time=float(index * HOP_LENGTH / SAMPLE_RATE),
-                    symbol="N",
-                    confidence=1.0 - energy / NO_CHORD_ENERGY_THRESHOLD,
-                )
-            )
-            continue
+    energy = chroma.sum(axis=0)
+    keep = energy > _MIN_ENERGY  # no audio at all: emit no frame
+    if not np.any(keep):
+        return []
+    kept_chroma = chroma[:, keep]
+    kept_energy = energy[keep]
+    times = np.nonzero(keep)[0] * FRAME_DURATION_S
 
-        norm = float(np.linalg.norm(frame_chroma))
-        symbol, confidence = max(
-            (
-                (candidate, float(np.dot(frame_chroma, template) / norm))
-                for candidate, template in _TEMPLATES
-            ),
-            key=lambda item: item[1],
+    norms = np.maximum(np.linalg.norm(kept_chroma, axis=0), _MIN_ENERGY)
+    similarities = (_TEMPLATE_MATRIX @ kept_chroma) / norms  # (symbols, frames)
+
+    quiet = kept_energy < NO_CHORD_ENERGY_THRESHOLD
+    scores = np.empty((int(keep.sum()), _NUM_STATES), dtype=float)
+    scores[:, 0] = np.where(quiet, 1.0, NO_CHORD_SCORE)
+    scores[:, 1:] = np.where(quiet[:, None], 0.0, similarities.T)
+    states = decode_scores(scores)
+
+    chord_index = np.maximum(states - 1, 0)
+    chord_confidence = np.take_along_axis(
+        similarities.T, chord_index[:, None], axis=1
+    ).ravel()
+    confidence = np.where(
+        states == 0,
+        np.clip(1.0 - kept_energy / NO_CHORD_ENERGY_THRESHOLD, 0.0, 1.0),
+        np.clip(chord_confidence, 0.0, 1.0),
+    )
+    return [
+        FramePrediction(
+            time=float(time),
+            symbol=_SYMBOLS[int(state)],
+            confidence=float(value),
         )
-        confidence = min(1.0, max(0.0, confidence))
-        frames.append(
-            FramePrediction(
-                time=float(index * HOP_LENGTH / SAMPLE_RATE),
-                symbol=symbol,
-                confidence=confidence,
-            )
-        )
-    return frames
+        for time, state, value in zip(times, states, confidence)
+    ]

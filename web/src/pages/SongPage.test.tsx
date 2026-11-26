@@ -115,19 +115,74 @@ describe("SongPage", () => {
     expect(mocks.getSong).toHaveBeenCalledTimes(2);
   });
 
-  it("shows an explicit not-found state for a 404", async () => {
+  it("shows an explicit not-found state for a 404 and does not retry", async () => {
+    vi.useFakeTimers();
     mocks.getSong.mockRejectedValue(
       Object.assign(new Error("Song not found"), { status: 404 }),
     );
 
     renderSong();
+    await act(async () => {
+      await Promise.resolve();
+    });
 
-    expect(await screen.findByText(/song not found/i)).toBeInTheDocument();
+    expect(screen.getByText(/song not found/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /back to start/i })).toHaveAttribute(
       "href",
       "/",
     );
     expect(screen.queryByText(/0:00 C/i)).not.toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(7000);
+    });
+    expect(mocks.getSong).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries a transient poll failure and recovers", async () => {
+    vi.useFakeTimers();
+    mocks.getSong
+      .mockRejectedValueOnce(new Error("connection reset"))
+      .mockResolvedValueOnce(song("queued"))
+      .mockResolvedValueOnce(song("ready"));
+
+    renderSong();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mocks.getSong).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/could not be opened/i)).not.toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(mocks.getSong).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(mocks.getSong).toHaveBeenCalledTimes(3);
+    expect(screen.getByText("0:00 C")).toBeInTheDocument();
+  });
+
+  it("gives up only after three bounded retries", async () => {
+    vi.useFakeTimers();
+    mocks.getSong.mockRejectedValue(new Error("server down"));
+
+    renderSong();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mocks.getSong).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/could not be opened/i)).not.toBeInTheDocument();
+
+    for (const delay of [1000, 2000, 4000]) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(delay);
+      });
+    }
+    expect(mocks.getSong).toHaveBeenCalledTimes(4);
+    expect(screen.getByText(/could not be opened/i)).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("server down");
   });
 
   it("shows the stored error when analysis fails", async () => {

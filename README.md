@@ -31,9 +31,11 @@ and continues without it — the app still runs. If a Python wheel is unavailabl
 setup stops with an instruction to install a compatible Python and rerun.
 
 Pinned versions verified for this release: FastAPI 0.165.0, uvicorn 0.54.0,
-NumPy 2.5.5, SciPy 1.18.1, librosa 1.0.1, soundfile 0.14.0, yt-dlp 2026.11.23,
-Pydantic 2.14.4, pytest 9.2.0; React 19, Vite 6, TypeScript 5, Vitest 3.
-Exact ranges live in `requirements.txt`, `package.json` and `web/package.json`.
+python-multipart 0.0.34, NumPy 2.5.5, SciPy 1.18.1, librosa 1.0.1,
+soundfile 0.14.0, yt-dlp 2026.11.23, Pydantic 2.14.4, pytest 9.2.0,
+httpx 0.28.1; React 19, Vite 6, TypeScript 5, Vitest 3.
+Exact Python pins live in `requirements.txt`; npm ranges live in `package.json`
+and `web/package.json`.
 
 ## Run
 
@@ -50,7 +52,7 @@ explicit YouTube download/search request you initiate.
 ## Test
 
 ```bash
-.venv/bin/python -m pytest -q   # 261 tests
+.venv/bin/python -m pytest -q   # 266 tests
 npm test                        # same Python suite (root wrapper)
 npm --prefix web test -- --run  # React component/unit tests
 npm --prefix web run build      # tsc --noEmit && vite build
@@ -91,9 +93,10 @@ Zchord v1 is a single-user, localhost-only tool. Before exposing it publicly:
 - **YouTube licensing/terms review** — downloading YouTube audio and using thumbnails
   may violate YouTube's terms in your jurisdiction; get legal review and consider a
   licensed source before shipping.
-- **Operational hardening** — atomic/locked job writes if concurrent access is added,
-  optional rejection of non-default ports/credentials in YouTube URLs, and monitoring
-  for failed jobs and subprocess errors.
+- **Operational hardening** — job writes are atomic (temp file + `os.replace`), but
+  add locking if concurrent access is introduced, plus optional rejection of
+  non-default ports/credentials in YouTube URLs and monitoring for failed jobs and
+  subprocess errors.
 
 None of these are required for local-first use. The security review and its deferred
 items are archived at `~/security-audit-skill/dd97224281e5c31c/run-1/`, outside this

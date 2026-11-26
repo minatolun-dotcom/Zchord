@@ -10,6 +10,9 @@ import StatusBadge from "../components/StatusBadge";
 import type { ChordSegment, SongResponse } from "../types";
 import { SiteHeader } from "./Landing";
 
+/** Backoff for transient GET failures; three retries, then a terminal error. */
+const RETRY_DELAYS_MS = [1000, 2000, 4000];
+
 function messageOf(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
@@ -73,11 +76,13 @@ export default function SongPage() {
     }
     let active = true;
     let timer: number | undefined;
+    let retries = 0;
 
     async function poll() {
       try {
         const data = await api.getSong(id);
         if (!active) return;
+        retries = 0;
         setSong(data);
         setSegments(data.analysis?.segments ?? []);
         setMissing(false);
@@ -87,10 +92,20 @@ export default function SongPage() {
         if (data.meta.status === "ready" || data.meta.status === "failed") return;
       } catch (error) {
         if (!active) return;
+        if (isNotFound(error)) {
+          setSong(null);
+          setSegments([]);
+          setMissing(true);
+          return;
+        }
+        if (retries < RETRY_DELAYS_MS.length) {
+          timer = window.setTimeout(() => void poll(), RETRY_DELAYS_MS[retries]);
+          retries += 1;
+          return;
+        }
         setSong(null);
         setSegments([]);
-        if (isNotFound(error)) setMissing(true);
-        else setLoadError(messageOf(error, "The song could not be loaded."));
+        setLoadError(messageOf(error, "The song could not be loaded."));
         return;
       }
       if (active) timer = window.setTimeout(() => void poll(), 1000);
@@ -222,7 +237,6 @@ export default function SongPage() {
               <ChordTimeline
                 segments={segments}
                 currentTime={currentTime}
-                duration={duration ?? 0}
                 activeIndex={activeIndex}
                 editingIndex={editingIndex}
                 saving={saving}

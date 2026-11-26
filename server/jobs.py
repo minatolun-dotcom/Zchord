@@ -1,5 +1,7 @@
 """Background analysis lifecycle and JSON-file persistence for songs."""
 
+import os
+import tempfile
 from pathlib import Path
 
 from server import align, config, recognizer
@@ -27,8 +29,24 @@ def _analysis_path(song_id: str) -> Path:
 
 
 def _write(path: Path, model: SongMeta | AnalysisResult) -> None:
+    """Replace a JSON file atomically so a 1 s poll never reads a partial write."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(model.model_dump_json(indent=2), encoding="utf-8")
+    payload = model.model_dump_json(indent=2)
+    handle, temporary = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
+    )
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
+        raise
 
 
 def _error_text(exc: Exception) -> str:
