@@ -55,6 +55,38 @@ def test_search_youtube_parses_flat_results(monkeypatch):
     assert results[0].url == "https://www.youtube.com/watch?v=abc"
 
 
+def test_search_youtube_uses_thumbnail_list_from_flat_results(monkeypatch):
+    item = {
+        "id": "abc",
+        "title": "Song",
+        "channel": "Band",
+        "duration": 228,
+        "thumbnails": [
+            {"url": "http://small", "height": 90},
+            {"url": "http://large", "height": 480},
+        ],
+    }
+    monkeypatch.setattr(
+        ingest.subprocess,
+        "run",
+        lambda *a, **kw: SimpleNamespace(stdout=json.dumps(item) + "\n"),
+    )
+    assert ingest.search_youtube("song")[0].thumbnail == "http://large"
+
+
+def test_search_youtube_derives_thumbnail_from_video_id(monkeypatch):
+    monkeypatch.setattr(
+        ingest.subprocess,
+        "run",
+        lambda *a, **kw: SimpleNamespace(
+            stdout=json.dumps({"id": "abc", "title": "Song", "duration": 228}) + "\n"
+        ),
+    )
+    assert ingest.search_youtube("song")[0].thumbnail == (
+        "https://i.ytimg.com/vi/abc/hqdefault.jpg"
+    )
+
+
 def test_search_youtube_uses_active_interpreter_module(monkeypatch):
     calls = []
 

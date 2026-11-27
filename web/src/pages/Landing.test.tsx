@@ -89,6 +89,25 @@ describe("Landing", () => {
     expect(mocks.analyzeYoutube).toHaveBeenCalledWith("https://youtu.be/xyz");
   });
 
+  it("shows the result thumbnail in the picker", async () => {
+    mocks.searchYoutube.mockResolvedValue([
+      { id: "abc", title: "Song", channel: "Band", duration: 183, thumbnail: "https://i.ytimg.com/vi/abc/hqdefault.jpg", url: "https://youtu.be/abc" },
+    ]);
+    const { container } = renderLanding();
+    fireEvent.change(screen.getByPlaceholderText(/search a song or paste/i), {
+      target: { value: "Song" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /find on youtube/i }));
+
+    const thumb = await waitFor(() => {
+      const found = container.querySelector<HTMLImageElement>(".result-thumb");
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    expect(thumb.tagName).toBe("IMG");
+    expect(thumb).toHaveAttribute("src", "https://i.ytimg.com/vi/abc/hqdefault.jpg");
+  });
+
   it("never shows analyzing progress on the homepage", async () => {
     let resolveAnalysis!: (value: { id: string; status: string }) => void;
     mocks.analyzeYoutube.mockReturnValue(

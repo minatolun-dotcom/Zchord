@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path, PurePath
+from urllib.parse import quote
 
 from server.config import DATA_DIR, MAX_DURATION_SECONDS
 from server.schemas import SearchResult
@@ -165,10 +166,33 @@ def to_wav(src: Path) -> Path:
     return destination
 
 
+def _thumbnail_url(item: dict, video_id: str) -> str:
+    """Flat playlist JSON has `thumbnails`, not the `thumbnail` of a full video."""
+    explicit = str(item.get("thumbnail") or "").strip()
+    if explicit:
+        return explicit
+    thumbnails = item.get("thumbnails")
+    if isinstance(thumbnails, list):
+        urls = [
+            str(entry.get("url") or "").strip()
+            for entry in thumbnails
+            if isinstance(entry, dict) and entry.get("url")
+        ]
+        if urls:
+            return urls[-1]
+    return f"https://i.ytimg.com/vi/{quote(video_id, safe='')}/hqdefault.jpg"
+
+
 def search_youtube(query: str) -> list[SearchResult]:
     """Search YouTube and return up to eight flat-playlist results."""
     result = _run_or_raise(
-        _yt_dlp_argv(f"ytsearch8:{query}", "--dump-json", "--flat-playlist"),
+        _yt_dlp_argv(
+            f"ytsearch8:{query}",
+            "--dump-json",
+            "--flat-playlist",
+            "--socket-timeout",
+            "10",
+        ),
         timeout=SEARCH_TIMEOUT,
         message="YouTube search could not be completed",
     )
@@ -193,7 +217,7 @@ def search_youtube(query: str) -> list[SearchResult]:
                 title=str(item.get("title") or ""),
                 channel=str(item.get("channel") or item.get("uploader") or ""),
                 duration=_as_float(item.get("duration")),
-                thumbnail=str(item.get("thumbnail") or ""),
+                thumbnail=_thumbnail_url(item, video_id),
                 url=str(
                     item.get("webpage_url")
                     or f"https://www.youtube.com/watch?v={video_id}"
