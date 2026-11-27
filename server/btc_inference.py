@@ -630,8 +630,13 @@ def load_btc_model(path: Path | None = None) -> tuple[object, np.ndarray, np.nda
 
     Returns ``(model, mean, std)``.  Raises ``FileNotFoundError`` for a missing
     checkpoint path.
+
+    The checkpoint location is resolved at call time (not import time) so
+    runtime overrides such as ``ZCHORD_BTC_CHECKPOINT`` can be monkeypatched or
+    changed per analysis.
     """
-    checkpoint_path = Path(path) if path is not None else Path(ZCHORD_BTC_CHECKPOINT)
+    override = os.environ.get("ZCHORD_BTC_CHECKPOINT") or ZCHORD_BTC_CHECKPOINT
+    checkpoint_path = Path(path) if path is not None else Path(override)
     if not checkpoint_path.exists():
         raise FileNotFoundError(f"BTC checkpoint not found: {checkpoint_path}")
 

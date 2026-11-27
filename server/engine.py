@@ -80,9 +80,22 @@ def _nnls_v2_factory() -> EngineProtocol:
     return NNLSV2Engine()
 
 
+def _btc_factory() -> EngineProtocol:
+    """Build the opt-in BTC engine for ``REA_CHORD_ENGINE=btc``.
+
+    Imported lazily because ``server.btc_engine`` consumes this module (for
+    ``_bpm_from_beats``) and pulls in torch; importing it here at module load
+    would make the default engine depend on torch at import time.
+    """
+    from server.btc_engine import BTCEngine
+
+    return BTCEngine()
+
+
 _ENGINE_FACTORIES: dict[str, Callable[[], EngineProtocol]] = {
     "legacy": LegacyEngine,
     "nnls_v2": _nnls_v2_factory,
+    "btc": _btc_factory,
 }
 
 

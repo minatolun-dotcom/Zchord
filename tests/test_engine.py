@@ -17,6 +17,14 @@ def test_get_engine_satisfies_protocol():
     assert isinstance(get_engine(), EngineProtocol)
 
 
+def test_engine_factory_is_lazy(monkeypatch):
+    """The default engine factory must not need torch (BTC is opt-in via the flag)."""
+    import sys
+
+    monkeypatch.setitem(sys.modules, "torch", None)
+    assert get_engine().name == "legacy"
+
+
 def test_get_engine_selects_nnls_v2_and_it_is_working(monkeypatch, tmp_path):
     """REA_CHORD_ENGINE=nnls_v2 (read once at import) selects a usable v2 engine.
 
