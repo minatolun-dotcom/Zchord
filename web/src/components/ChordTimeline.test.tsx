@@ -2,7 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ChordSegment, DisplaySegment } from "../types";
+import type { ChordSegment, DisplaySegment, MeterInfo } from "../types";
 import ChordTimeline, { beatCells } from "./ChordTimeline";
 
 const SEGMENT_COUNT = 64; // a three-minute song produces far more than this
@@ -23,13 +23,14 @@ function px(value: string): number {
   return parsed;
 }
 
-function renderTimeline(currentTime: number, activeIndex: number, bpm?: number) {
+function renderTimeline(currentTime: number, activeIndex: number, bpm?: number, meter?: MeterInfo | null) {
   return render(
     <ChordTimeline
       segments={manySegments()}
       currentTime={currentTime}
       activeIndex={activeIndex}
       bpm={bpm}
+      meter={meter}
       editingIndex={null}
       saving={false}
       error={null}
@@ -345,11 +346,62 @@ describe("ChordTimeline", () => {
     expect(cells[1].textContent).toBe("");
   });
 
-  it("marks bar starts without drawing vertical separator lines", () => {
-    const { container } = renderTimeline(3, 3, 120);
+  it("marks detected bar starts with a subtle tint and no vertical separator line", () => {
+    const { container } = renderTimeline(3, 3, 120, { signature: "4/4", confidence: 0.8, bar_times: [0, 2, 4, 6, 8, 10] });
     expect(container.querySelectorAll(".bar-line")).toHaveLength(0);
     // Four beats per bar at 120 BPM; bar starts are a subtle tint, not a line.
     expect(container.querySelectorAll(".beat-cell.is-bar-start").length).toBeGreaterThan(3);
+  });
+
+  it("marks the first and third beat cells of the detected bars", () => {
+    const { container } = render(
+      <ChordTimeline
+        segments={[
+          { start: 0, end: 4, chord: "C", confidence: 0.9 },
+          { start: 4, end: 6, chord: "G", confidence: 0.8 },
+        ]}
+        currentTime={0}
+        activeIndex={0}
+        bpm={60}
+        meter={{ signature: "4/4", confidence: 0.8, bar_times: [0, 2] }}
+        editingIndex={null}
+        saving={false}
+        error={null}
+        onEdit={vi.fn()}
+        onCancel={vi.fn()}
+        onChoose={vi.fn()}
+      />,
+    );
+
+    const cells = screen.getAllByRole("button", { name: /^(Change|Continuation)/ });
+    // Bar starts land on beats 0 and 2 (times 0 and 2 at 60 BPM).
+    expect(cells[0]).toHaveClass("is-bar-start");
+    expect(cells[2]).toHaveClass("is-bar-start");
+    expect(cells[1]).not.toHaveClass("is-bar-start");
+    expect(container.querySelectorAll(".bar-line")).toHaveLength(0);
+  });
+
+  it("draws no bar markers when the meter is missing", () => {
+    const { container } = render(
+      <ChordTimeline
+        segments={[
+          { start: 0, end: 4, chord: "C", confidence: 0.9 },
+          { start: 4, end: 6, chord: "G", confidence: 0.8 },
+        ]}
+        currentTime={0}
+        activeIndex={0}
+        bpm={60}
+        meter={null}
+        editingIndex={null}
+        saving={false}
+        error={null}
+        onEdit={vi.fn()}
+        onCancel={vi.fn()}
+        onChoose={vi.fn()}
+      />,
+    );
+
+    expect(container.querySelectorAll(".beat-cell.is-bar-start")).toHaveLength(0);
   });
 
   it("highlights the active cell with a background class, not a moving overlay", () => {

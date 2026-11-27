@@ -280,6 +280,40 @@ describe("SongPage", () => {
     expect(await screen.findByTestId("key-label")).toHaveTextContent("C#");
   });
 
+  it("shows the detected meter beside the BPM and omits it without evidence", async () => {
+    mocks.getSong.mockResolvedValue({
+      ...song("ready"),
+      analysis: { ...song("ready").analysis!, meter: { signature: "4/4", confidence: 0.8, bar_times: [0, 2] } },
+    });
+
+    renderSong();
+    await screen.findByRole("button", { name: "Change chord C at 0:00" });
+
+    expect(screen.getByText(/BPM/)).toHaveTextContent("120 BPM");
+    expect(screen.getByText(/BPM/)).toHaveTextContent("4/4");
+  });
+
+  it("omits the meter signature when the analysis has no meter", async () => {
+    renderSong();
+    await screen.findByRole("button", { name: "Change chord C at 0:00" });
+
+    expect(screen.queryByText(/4\/4/)).not.toBeInTheDocument();
+  });
+
+  it("switches displayed chord labels to Roman numerals from the detected key", async () => {
+    mocks.getSong.mockResolvedValue({
+      ...song("ready"),
+      analysis: { ...song("ready").analysis!, key: "C" },
+    });
+
+    renderSong();
+    await screen.findByRole("button", { name: "Change chord C at 0:00" });
+
+    fireEvent.click(screen.getByRole("button", { name: /roman/i }));
+
+    expect(await screen.findByRole("button", { name: "Change chord I at 0:00" })).toBeInTheDocument();
+  });
+
   it("transposes chords and applies the capo on top", async () => {
     renderSong();
     expect(await screen.findByRole("button", { name: "Change chord C at 0:00" })).toBeInTheDocument();

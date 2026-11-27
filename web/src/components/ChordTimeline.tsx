@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { chordIdentity } from "../chordSimplification";
 import { formatTime } from "./Player";
-import type { ChordSegment } from "../types";
+import type { ChordSegment, MeterInfo } from "../types";
 
 const ROOTS = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
 const QUALITIES = ["", "m", "7", "maj7", "m7", "sus2", "sus4", "dim", "aug", "add9"];
@@ -14,6 +14,7 @@ export const TIMELINE_GAP_PX = 2;
 export const BEAT_CELL_WIDTH_PX = 56;
 const MONO_CHAR_WIDTH_PX = 8.2;
 const BLOCK_PADDING_PX = 16;
+const BAR_TIME_TOLERANCE_SECONDS = 1e-6;
 
 export interface BeatCell {
   beat: number;
@@ -21,14 +22,21 @@ export interface BeatCell {
   segmentIndex: number;
   chord: string;
   showChord: boolean;
+  /** True when this beat's time is a detected bar start; tint only, no line. */
+  isBarStart: boolean;
 }
 
 /** One cell per beat; a chord is named on its first beat, later beats stay blank. */
-export function beatCells(segments: ChordSegment[], bpm: number | null | undefined): BeatCell[] {
+export function beatCells(
+  segments: ChordSegment[],
+  bpm: number | null | undefined,
+  meter?: MeterInfo | null,
+): BeatCell[] {
   if (!bpm || bpm <= 0 || segments.length === 0) return [];
   const beatSeconds = 60 / bpm;
   const lastEnd = segments[segments.length - 1].end;
   const total = Math.max(1, Math.ceil(lastEnd / beatSeconds));
+  const barTimes = meter?.bar_times ?? [];
   const hasPhraseFlags = segments.some(
     (segment) => typeof (segment as { startsPhrase?: unknown }).startsPhrase === "boolean",
   );
@@ -61,8 +69,9 @@ export function beatCells(segments: ChordSegment[], bpm: number | null | undefin
     const showChord = hasPhraseFlags
       ? startingIndex === segmentIndex
       : identity !== previousIdentity;
+    const isBarStart = barTimes.some((barTime) => Math.abs(barTime - time) < BAR_TIME_TOLERANCE_SECONDS);
     previousIdentity = identity;
-    return { beat, time, segmentIndex, chord: segment.chord, showChord };
+    return { beat, time, segmentIndex, chord: segment.chord, showChord, isBarStart };
   });
 }
 
@@ -96,6 +105,7 @@ interface ChordTimelineProps {
   currentTime: number;
   activeIndex: number;
   bpm?: number | null;
+  meter?: MeterInfo | null;
   editingIndex: number | null;
   saving: boolean;
   error: string | null;
@@ -111,6 +121,7 @@ export default function ChordTimeline({
   currentTime,
   activeIndex,
   bpm,
+  meter,
   editingIndex,
   saving,
   error,
@@ -121,7 +132,7 @@ export default function ChordTimeline({
   const viewportRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const reducedMotion = useReducedMotion();
-  const cells = beatCells(segments, bpm);
+  const cells = beatCells(segments, bpm, meter);
   const useBeatGrid = cells.length > 0;
   const widths = segments.map(blockWidth);
   const editing = editingIndex === null ? null : segments[editingIndex];
@@ -253,7 +264,7 @@ export default function ChordTimeline({
                   className={[
                     "beat-cell",
                     cell.beat === activeBeat ? "is-active" : "",
-                    cell.beat % 4 === 0 ? "is-bar-start" : "",
+                    cell.isBarStart ? "is-bar-start" : "",
                     cell.segmentIndex === editingIndex ? "is-editing" : "",
                   ]
                     .filter(Boolean)

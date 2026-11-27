@@ -19,6 +19,7 @@ import Player, { formatTime } from "../components/Player";
 import SiteHeader from "../components/SiteHeader";
 import StatusBadge from "../components/StatusBadge";
 import Waveform from "../components/Waveform";
+import { romanFor } from "../romanNumerals";
 import MatchStrength from "../components/MatchStrength";
 import type { ChordSegment, DisplayMode, DisplaySegment, SongResponse } from "../types";
 
@@ -80,6 +81,7 @@ export default function SongPage() {
   const [mode, setMode] = useState<DisplayMode>("intermediate");
   const [transpose, setTranspose] = useState(0);
   const [capo, setCapo] = useState(0);
+  const [romanNumerals, setRomanNumerals] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
@@ -181,6 +183,17 @@ export default function SongPage() {
     });
   }, [segments, regions, bpm, song?.analysis?.match_strength, mode, transpose, capo]);
 
+  // View-only Roman numerals: the stored analysis is never rewritten.
+  const detectedKey = song?.analysis?.key ?? null;
+  const romanizedSegments = useMemo<DisplaySegment[]>(
+    () =>
+      displaySegments.map((segment) => ({
+        ...segment,
+        chord: romanNumerals ? romanFor(segment.chord, detectedKey) : segment.chord,
+      })),
+    [displaySegments, romanNumerals, detectedKey],
+  );
+
   if (missing) {
     return (
       <SongShell>
@@ -263,6 +276,7 @@ export default function SongPage() {
               {meta.source === "youtube" ? "YouTube audio" : "Uploaded audio"}
               {duration && duration > 0 ? ` · ${formatTime(duration)}` : ""}
               {bpm ? ` · ${Math.round(bpm)} BPM` : ""}
+              {song?.analysis?.meter?.signature ? ` · ${song.analysis.meter.signature}` : ""}
             </span>
           </div>
           <div className="view-switch" role="tablist" aria-label="Chord view">
@@ -294,11 +308,19 @@ export default function SongPage() {
             <strong className="mono">{capo}</strong>
             <button type="button" aria-label="Capo up" onClick={() => setCapo((value) => Math.min(12, value + 1))}>+</button>
           </div>
-          <KeyBadge keyName={analysis?.key} />
+          <KeyBadge keyName={analysis?.key} meter={analysis?.meter} />
         </div>
 
         <div className="detail-controls">
           <ModeSwitch mode={mode} onChange={setMode} />
+          <button
+            className="text-button"
+            type="button"
+            aria-pressed={romanNumerals}
+            onClick={() => setRomanNumerals((value) => !value)}
+          >
+            Roman
+          </button>
           <div className="analysis-strip" aria-label="Chord analysis detail">
             <MatchStrength value={analysis?.match_strength?.[activeIndex]} />
             {activeSegment?.simplified && (
@@ -326,7 +348,7 @@ export default function SongPage() {
               <Waveform songId={id} duration={duration} currentTime={currentTime} />
               <div className="stage-caption mono">
                 <span>{formatTime(currentTime)}</span>
-                <span>{displayChord === "N" ? "no chord" : displayChord}</span>
+                <span>{displayChord === "N" ? "no chord" : romanNumerals ? romanFor(displayChord, detectedKey) : displayChord}</span>
               </div>
             </>
           )}
@@ -339,7 +361,7 @@ export default function SongPage() {
                   className={`grid-cell${index === activeIndex ? " is-active" : ""}`}
                   onClick={() => setEditingIndex(index)}
                 >
-                  <strong>{segment.chord}</strong>
+                  <strong>{romanNumerals ? romanFor(segment.chord, detectedKey) : segment.chord}</strong>
                 </button>
               ))}
             </div>
@@ -348,7 +370,7 @@ export default function SongPage() {
             <div className="chord-trio">
               {trio.map((chord, index) => (
                 <div className={`trio-slot${index === 1 ? " is-active" : ""}`} key={`${chord}-${index}`}>
-                  <span className="diagram-label mono">{chord}</span>
+                  <span className="diagram-label mono">{romanNumerals ? romanFor(chord, detectedKey) : chord}</span>
                   {chord === "—" || chord === "N" ? (
                     <span className="trio-empty">—</span>
                   ) : (
@@ -367,10 +389,11 @@ export default function SongPage() {
             <ChordTimeline
               audioRef={audioRef}
               songId={id}
-              segments={displaySegments}
+              segments={romanizedSegments}
               currentTime={currentTime}
               activeIndex={activeIndex}
               bpm={bpm}
+              meter={song?.analysis?.meter}
               editingIndex={editingIndex}
               saving={saving}
               error={correctionError}

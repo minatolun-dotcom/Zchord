@@ -8,6 +8,13 @@ export interface KeyRegion {
   confidence: number;
 }
 
+/** Bounded time-signature evidence; bar_times are absolute start times in seconds. */
+export interface MeterInfo {
+  signature: string;
+  confidence: number;
+  bar_times: number[];
+}
+
 export interface ChordSegment {
   start: number;
   end: number;
@@ -27,6 +34,8 @@ export interface AnalysisResult {
   /** Detected key of the recording, independent of the Transpose control. */
   key?: string | null;
   key_regions?: KeyRegion[] | null;
+  /** Bounded meter evidence; null when no bar structure could be inferred. */
+  meter?: MeterInfo | null;
   /** Bounded scores aligned with segments; never probabilities or percentages. */
   match_strength?: number[] | null;
 }
