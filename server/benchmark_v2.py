@@ -19,6 +19,7 @@ import json
 import os
 import statistics
 import zipfile
+from decimal import Decimal
 from pathlib import Path
 from typing import Callable
 from urllib.request import urlopen
@@ -303,10 +304,11 @@ def promotion_gate(results: dict[str, dict]) -> bool:
     ``transition_recall >= legacy - 0.01``. Both flat metric dictionaries and
     the ``run_comparison()`` result shape (metrics under ``modes``) are accepted.
     Missing, blocked or non-numeric metrics are never treated as zero or as a
-    promotion.
+    promotion. Comparisons use ``Decimal(str(value))`` so two-decimal boundaries
+    are classified by their written values, not binary float drift.
     """
 
-    def metric(entry: dict, name: str) -> float | None:
+    def metric(entry: dict, name: str) -> Decimal | None:
         value = entry.get(name)
         if value is None and isinstance(entry.get("modes"), dict):
             modes = entry["modes"]
@@ -314,7 +316,8 @@ def promotion_gate(results: dict[str, dict]) -> bool:
             if primary is not None and isinstance(modes[primary], dict):
                 value = modes[primary].get("metrics", {}).get(name)
         if isinstance(value, (int, float)) and not isinstance(value, bool):
-            return float(value)
+            number = Decimal(str(value))
+            return number if number.is_finite() else None
         return None
 
     legacy = results.get("legacy")
@@ -329,7 +332,9 @@ def promotion_gate(results: dict[str, dict]) -> bool:
     btc_recall = metric(btc, "transition_recall")
     if any(value is None for value in (legacy_raw, legacy_recall, btc_raw, btc_recall)):
         return False
-    return btc_raw >= legacy_raw + 0.02 and btc_recall >= legacy_recall - 0.01
+    raw_gain = btc_raw - legacy_raw
+    recall_change = btc_recall - legacy_recall
+    return raw_gain >= Decimal("0.02") and recall_change >= Decimal("-0.01")
 
 
 # --- comparison -----------------------------------------------------------

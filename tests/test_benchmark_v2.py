@@ -519,6 +519,29 @@ def test_promotion_gate_accepts_exact_boundaries():
     assert benchmark_v2.promotion_gate(results) is True
 
 
+def test_promotion_gate_accepts_exact_two_pp_boundary_at_other_baselines():
+    """Binary float noise must not reject a true two-decimal 0.68 -> 0.70 gain."""
+    results = {
+        "legacy": {"raw_vocabulary_accuracy": 0.68, "transition_recall": 0.80},
+        "btc": {"raw_vocabulary_accuracy": 0.70, "transition_recall": 0.80},
+    }
+
+    assert benchmark_v2.promotion_gate(results) is True
+
+
+def test_promotion_gate_rejects_float_noise_below_two_pp_gain():
+    """0.13999999999999998 over 0.12 is not a true two-decimal 2 pp gain."""
+    results = {
+        "legacy": {"raw_vocabulary_accuracy": 0.12, "transition_recall": 0.80},
+        "btc": {
+            "raw_vocabulary_accuracy": 0.13999999999999998,
+            "transition_recall": 0.80,
+        },
+    }
+
+    assert benchmark_v2.promotion_gate(results) is False
+
+
 @pytest.mark.parametrize(
     "btc_metrics",
     [
