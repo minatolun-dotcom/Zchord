@@ -19,7 +19,7 @@ import Player, { formatTime } from "../components/Player";
 import SiteHeader from "../components/SiteHeader";
 import StatusBadge from "../components/StatusBadge";
 import Waveform from "../components/Waveform";
-import { romanFor } from "../romanNumerals";
+import { romanFor, METER_CONFIDENCE_THRESHOLD } from "../romanNumerals";
 import MatchStrength from "../components/MatchStrength";
 import type { ChordSegment, DisplayMode, DisplaySegment, SongResponse } from "../types";
 
@@ -161,6 +161,9 @@ export default function SongPage() {
 
   const bpm = song?.analysis?.bpm ?? null;
   const regions = song?.analysis?.key_regions;
+  const detectedMeter = song?.analysis?.meter ?? null;
+  const meter =
+    detectedMeter && detectedMeter.confidence >= METER_CONFIDENCE_THRESHOLD ? detectedMeter : null;
   // One stored analysis, many views: simplification never re-runs recognition.
   const displaySegments = useMemo<DisplaySegment[]>(() => {
     const simplified = simplifySegments(segments, mode, {
@@ -183,16 +186,8 @@ export default function SongPage() {
     });
   }, [segments, regions, bpm, song?.analysis?.match_strength, mode, transpose, capo]);
 
-  // View-only Roman numerals: the stored analysis is never rewritten.
+  // Roman numerals label views only; the timeline keeps editable chord symbols.
   const detectedKey = song?.analysis?.key ?? null;
-  const romanizedSegments = useMemo<DisplaySegment[]>(
-    () =>
-      displaySegments.map((segment) => ({
-        ...segment,
-        chord: romanNumerals ? romanFor(segment.chord, detectedKey) : segment.chord,
-      })),
-    [displaySegments, romanNumerals, detectedKey],
-  );
 
   if (missing) {
     return (
@@ -276,7 +271,7 @@ export default function SongPage() {
               {meta.source === "youtube" ? "YouTube audio" : "Uploaded audio"}
               {duration && duration > 0 ? ` · ${formatTime(duration)}` : ""}
               {bpm ? ` · ${Math.round(bpm)} BPM` : ""}
-              {song?.analysis?.meter?.signature ? ` · ${song.analysis.meter.signature}` : ""}
+              {meter?.signature?.trim() ? ` · ${meter.signature}` : ""}
             </span>
           </div>
           <div className="view-switch" role="tablist" aria-label="Chord view">
@@ -308,7 +303,7 @@ export default function SongPage() {
             <strong className="mono">{capo}</strong>
             <button type="button" aria-label="Capo up" onClick={() => setCapo((value) => Math.min(12, value + 1))}>+</button>
           </div>
-          <KeyBadge keyName={analysis?.key} meter={analysis?.meter} />
+          <KeyBadge keyName={analysis?.key} meter={meter} />
         </div>
 
         <div className="detail-controls">
@@ -389,11 +384,11 @@ export default function SongPage() {
             <ChordTimeline
               audioRef={audioRef}
               songId={id}
-              segments={romanizedSegments}
+              segments={displaySegments}
               currentTime={currentTime}
               activeIndex={activeIndex}
               bpm={bpm}
-              meter={song?.analysis?.meter}
+              meter={meter}
               editingIndex={editingIndex}
               saving={saving}
               error={correctionError}

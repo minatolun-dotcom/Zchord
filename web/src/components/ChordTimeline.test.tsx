@@ -381,6 +381,29 @@ describe("ChordTimeline", () => {
     expect(container.querySelectorAll(".bar-line")).toHaveLength(0);
   });
 
+  it("draws no bar markers when meter confidence is below the threshold", () => {
+    const { container } = render(
+      <ChordTimeline
+        segments={[
+          { start: 0, end: 4, chord: "C", confidence: 0.9 },
+          { start: 4, end: 6, chord: "G", confidence: 0.8 },
+        ]}
+        currentTime={0}
+        activeIndex={0}
+        bpm={60}
+        meter={{ signature: "4/4", confidence: 0.34, bar_times: [0, 1, 2, 3, 4, 5] }}
+        editingIndex={null}
+        saving={false}
+        error={null}
+        onEdit={vi.fn()}
+        onCancel={vi.fn()}
+        onChoose={vi.fn()}
+      />,
+    );
+
+    expect(container.querySelectorAll(".beat-cell.is-bar-start")).toHaveLength(0);
+  });
+
   it("draws no bar markers when the meter is missing", () => {
     const { container } = render(
       <ChordTimeline

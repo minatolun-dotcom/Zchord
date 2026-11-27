@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { chordIdentity } from "../chordSimplification";
 import { formatTime } from "./Player";
+import { METER_CONFIDENCE_THRESHOLD } from "../romanNumerals";
 import type { ChordSegment, MeterInfo } from "../types";
 
 const ROOTS = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
@@ -36,7 +37,8 @@ export function beatCells(
   const beatSeconds = 60 / bpm;
   const lastEnd = segments[segments.length - 1].end;
   const total = Math.max(1, Math.ceil(lastEnd / beatSeconds));
-  const barTimes = meter?.bar_times ?? [];
+  const barTimes =
+    meter && meter.confidence >= METER_CONFIDENCE_THRESHOLD ? (meter.bar_times ?? []) : [];
   const hasPhraseFlags = segments.some(
     (segment) => typeof (segment as { startsPhrase?: unknown }).startsPhrase === "boolean",
   );

@@ -2,6 +2,9 @@ import { pitchClass } from "./chords";
 
 const CHORD_RE = /^([A-G][#b]?)(.*)$/;
 
+/** Mirror of the backend's bounded meter confidence threshold; below it, no UI marker. */
+export const METER_CONFIDENCE_THRESHOLD = 0.35;
+
 /** Natural minor scale pitch classes, in scale-degree order. */
 const MINOR_SCALE = [0, 2, 3, 5, 7, 8, 10];
 const MINOR_ROMAN = ["i", "ii°", "III", "iv", "v", "VI", "VII"];

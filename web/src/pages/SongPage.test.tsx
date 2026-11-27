@@ -291,6 +291,24 @@ describe("SongPage", () => {
 
     expect(screen.getByText(/BPM/)).toHaveTextContent("120 BPM");
     expect(screen.getByText(/BPM/)).toHaveTextContent("4/4");
+    expect(screen.getByTestId("detected-meter")).toHaveTextContent("4/4");
+  });
+
+  it("treats low-confidence meter as absent in the header, badge and bar markers", async () => {
+    mocks.getSong.mockResolvedValue({
+      ...song("ready"),
+      analysis: {
+        ...song("ready").analysis!,
+        meter: { signature: "6/8", confidence: 0.2, bar_times: [0, 2, 4] },
+      },
+    });
+
+    const { container } = renderSong();
+    await screen.findByRole("button", { name: "Change chord C at 0:00" });
+
+    expect(screen.queryByText("6/8")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("detected-meter")).not.toBeInTheDocument();
+    expect(container.querySelectorAll(".beat-cell.is-bar-start")).toHaveLength(0);
   });
 
   it("omits the meter signature when the analysis has no meter", async () => {
@@ -311,7 +329,36 @@ describe("SongPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /roman/i }));
 
-    expect(await screen.findByRole("button", { name: "Change chord I at 0:00" })).toBeInTheDocument();
+    expect(await screen.findByText("I")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Grid" }));
+    expect(within(screen.getByRole("group", { name: /chord grid/i })).getByText("I")).toBeInTheDocument();
+    // Numerals are labels only; the editable timeline still uses stored symbols.
+    expect(screen.queryByRole("button", { name: "Change chord I at 0:00" })).not.toBeInTheDocument();
+  });
+
+  it("writes the underlying chord symbol when a Roman-view edit is saved", async () => {
+    mocks.getSong.mockResolvedValue({
+      ...song("ready"),
+      analysis: { ...song("ready").analysis!, key: "C" },
+    });
+
+    renderSong();
+    await screen.findByRole("button", { name: "Change chord C at 0:00" });
+    fireEvent.click(screen.getByRole("button", { name: /roman/i }));
+
+    // A numeral is rendered in the stage, but the timeline edit targets the stored chord.
+    expect(screen.getByText("I")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Change chord C at 0:00" }));
+    expect(screen.getByText(/replace c at 0:00/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("option", { name: "G" }));
+
+    await waitFor(() => expect(mocks.saveSegments).toHaveBeenCalled());
+    const savedSegments = mocks.saveSegments.mock.calls[0][1] as Array<{ chord: string }>;
+    expect(savedSegments).toEqual(
+      expect.arrayContaining([expect.objectContaining({ start: 0, chord: "G" })]),
+    );
+    expect(savedSegments.every((segment) => segment.chord !== "I")).toBe(true);
   });
 
   it("transposes chords and applies the capo on top", async () => {
