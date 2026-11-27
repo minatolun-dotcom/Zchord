@@ -76,7 +76,16 @@ full license texts ship with each installed distribution (check the installed
 - Python: FastAPI (MIT), uvicorn (BSD-3-Clause), python-multipart (Apache-2.0),
   NumPy and SciPy (BSD-3-Clause), librosa (ISC), soundfile (BSD-3-Clause; it links
   libsndfile, LGPL-2.1+), yt-dlp (Unlicense), Pydantic (MIT), pytest (MIT),
-  httpx (BSD-3-Clause).
+  httpx (BSD-3-Clause), PyTorch (MIT, CPU wheel).
+- PyTorch (local offline inference, Task 1): pinned `torch==2.15.0`, the CPU wheel
+  installed from the PyTorch CPU index (`https://download.pytorch.org/whl/cpu`);
+  the shared project venv `/home/popsickle/project/Zchord/.venv` already carried
+  `torch 2.15.0+cpu`, so no reinstall was needed. License: MIT.
+- madmom: probed with the shared project venv (`import madmom`); the package is not
+  installed there and the probe failed, so `madmom==0.16.1` was NOT added to
+  `requirements.txt`. The numpy 2.5 / madmom compatibility question therefore
+  remains unverified; beat tracking stays on the existing `server.align.beat_grid`
+  (librosa-based) path. Revisit only after a verified madmom + numpy 2.5 install.
 - Frontend: React and React DOM (MIT), React Router (MIT), Vite (MIT), TypeScript
   (Apache-2.0), Vitest and Testing Library (MIT).
 - External tools invoked by subprocess, never bundled: `ffmpeg`/`ffprobe` (LGPL-2.1+

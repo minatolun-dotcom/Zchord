@@ -9,3 +9,7 @@ yt-dlp==2026.11.23
 pytest==9.2.0
 httpx==0.28.1
 pydantic==2.14.4
+
+# Local offline BTC inference (Task 1): PyTorch CPU wheel.
+# Installed from the CPU index: https://download.pytorch.org/whl/cpu
+torch==2.15.0
