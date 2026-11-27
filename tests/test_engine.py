@@ -129,6 +129,8 @@ def test_legacy_engine_populates_key(monkeypatch, tmp_path):
     result = LegacyEngine().analyze(wav)
 
     assert result.key == "C"
+    assert result.key_regions is not None
+    assert result.key_regions[0].key == "C"
 
 
 def test_legacy_engine_leaves_key_null_without_evidence(monkeypatch, tmp_path):
@@ -147,6 +149,7 @@ def test_legacy_engine_leaves_key_null_without_evidence(monkeypatch, tmp_path):
     result = LegacyEngine().analyze(wav)
 
     assert result.key is None
+    assert result.key_regions is None
 
 
 def test_legacy_engine_leaves_key_null_when_no_regions(monkeypatch, tmp_path):
@@ -180,6 +183,7 @@ def test_legacy_engine_leaves_key_null_when_no_regions(monkeypatch, tmp_path):
     result = LegacyEngine().analyze(wav)
 
     assert result.key is None
+    assert result.key_regions is None
 
 
 

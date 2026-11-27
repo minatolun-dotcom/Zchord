@@ -18,10 +18,12 @@ import torch
 
 from server import align
 from server import engine as engine_module
+from server import features
+from server import key
 from server import meter as meter_module
 from server.recognizer import FramePrediction
 from server.schemas import AnalysisResult, ChordSegment
-from server.theory import normalize_symbol
+from server.tuning import TuningConfig
 
 
 def _frame_margins(model, features, mean, std) -> np.ndarray:
@@ -90,21 +92,6 @@ def _btc_segments(
     return segments
 
 
-def _key_from_segments(segments: list[ChordSegment]) -> str | None:
-    """Return a key label from the longest decoded chord segment.
-
-    The BTC engine works on frame symbols rather than chroma regions, so the
-    key evidence is the longest stable segment; silence yields no key.
-    """
-    if not segments:
-        return None
-    longest = max(segments, key=lambda segment: segment.end - segment.start)
-    normalized = normalize_symbol(longest.chord)
-    if normalized in {"N", ""}:
-        return None
-    return normalized
-
-
 class BTCEngine:
     """Offline BTC-SL chord recognition behind the opt-in engine flag."""
 
@@ -115,12 +102,12 @@ class BTCEngine:
         from server import btc_inference
 
         model, mean, std = btc_inference.load_btc_model()
-        features, frame_duration = btc_inference.compute_btc_features(Path(wav_path))
-        predictions = btc_inference.predict_sliding_windows(model, features, mean, std)
+        btc_features, frame_duration = btc_inference.compute_btc_features(Path(wav_path))
+        predictions = btc_inference.predict_sliding_windows(model, btc_features, mean, std)
 
         frames: list[FramePrediction] = []
         if predictions is not None and len(predictions) > 0:
-            margins = _frame_margins(model, features, mean, std)
+            margins = _frame_margins(model, btc_features, mean, std)
             for frame_index, frame_class in enumerate(predictions):
                 frames.append(
                     FramePrediction(
@@ -132,12 +119,21 @@ class BTCEngine:
 
         beats = align.beat_grid(Path(wav_path))
         segments = _btc_segments(frames, beats, float(frame_duration))
-        key = None
+        detected_key: str | None = None
+        key_regions = None
         try:
-            key = _key_from_segments(segments)
+            feature_set = features.compute_features(Path(wav_path), TuningConfig())
+            regions = key.estimate_key_regions(feature_set, TuningConfig())
+            key_regions = regions or None
+            detected_key = (
+                max(regions, key=lambda region: region.end - region.start).key
+                if regions
+                else None
+            )
         except Exception:
-            # An unreadable segment stage never breaks the BTC analysis.
-            key = None
+            # An unreadable feature stage never breaks the BTC analysis.
+            detected_key = None
+            key_regions = None
         return AnalysisResult(
             segments=segments,
             instrument=engine_module.INSTRUMENT,
@@ -145,6 +141,7 @@ class BTCEngine:
             bpm=engine_module._bpm_from_beats(beats),
             engine=self.name,
             engine_version=self.engine_version,
-            key=key,
+            key=detected_key,
+            key_regions=key_regions,
             meter=meter_module.estimate_meter(beats, segments),
         )

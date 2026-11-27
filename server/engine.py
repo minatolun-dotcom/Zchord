@@ -49,22 +49,24 @@ class LegacyEngine:
 
     name = "legacy"
 
-    def _detect_key(self, wav_path: Path) -> str | None:
-        """Return the longest detected key region, or None without evidence.
+    def _detect_key(self, wav_path: Path) -> tuple[str | None, list | None]:
+        """Return ``(key, key_regions)`` from the longest detected region.
 
         Wrapped so a stubbed or unreadable feature stage never breaks the
-        analysis; no key is ever fabricated.
+        analysis; no key is ever fabricated and no evidence means both stay
+        unset.
         """
         try:
             feature_set = features.compute_features(Path(wav_path), TuningConfig())
             regions = key.estimate_key_regions(feature_set, TuningConfig())
-            return (
+            key_name = (
                 max(regions, key=lambda region: region.end - region.start).key
                 if regions
                 else None
             )
+            return key_name, regions or None
         except Exception:
-            return None
+            return None, None
 
     def analyze(self, wav_path: Path) -> AnalysisResult:
         # Call through the modules (not copied names) so the existing
@@ -72,13 +74,15 @@ class LegacyEngine:
         frames = recognizer.predict_chords(Path(wav_path))
         beats = align.beat_grid(Path(wav_path))
         segments = align.snap_segments(frames, beats)
+        detected_key, key_regions = self._detect_key(Path(wav_path))
         return AnalysisResult(
             segments=segments,
             instrument=INSTRUMENT,
             model=MODEL,
             bpm=_bpm_from_beats(beats),
             engine=self.name,
-            key=self._detect_key(Path(wav_path)),
+            key=detected_key,
+            key_regions=key_regions,
             meter=meter.estimate_meter(beats, segments),
         )
 
