@@ -16,11 +16,29 @@ describe("simplifySegments", () => {
     expect(out.every((item) => item.simplified)).toBe(true);
   });
 
-  it("keeps a genuinely strong diatonic seventh in beginner mode", () => {
-    const raw = [seg("Cmaj7", 0, 2.4)];
-    const out = simplifySegments(raw, "beginner", { strengths: [0.95], keyRegions: KEY_C, bpm: 120 });
-    expect(out[0].chord).toBe("Cmaj7");
-    expect(out[0].simplified).toBe(false);
+  it("strips sevenths and suspensions in beginner mode even with strong evidence", () => {
+    const raw = [seg("Cmaj7", 0, 2.4), seg("Gsus4", 2.4, 4), seg("Am7", 4, 5)];
+    const out = simplifySegments(raw, "beginner", {
+      strengths: [0.95, 0.95, 0.95],
+      keyRegions: KEY_C,
+      bpm: 120,
+    });
+    expect(out.map((item) => item.chord)).toEqual(["C", "G", "Am"]);
+    expect(out.every((item) => item.simplified)).toBe(true);
+  });
+
+  it("uses only simple major or minor triads with flat spellings in beginner mode", () => {
+    const raw = [
+      seg("D#maj7", 0), seg("A#sus4", 0.5), seg("F#7", 1),
+      seg("C#m7", 1.5), seg("G#dim", 2), seg("D/F#", 2.5), seg("N", 3),
+    ];
+    const out = simplifySegments(raw, "beginner", {
+      strengths: raw.map(() => 0.95),
+      keyRegions: KEY_C,
+      bpm: 120,
+    });
+    expect(out.map((item) => item.chord)).toEqual(["Eb", "Bb", "Gb", "Dbm", "Abm", "D", "N"]);
+    expect(out.every((item) => !item.chord.includes("#") && !/maj|sus|dim|aug|\/|\d/.test(item.chord))).toBe(true);
   });
 
   it("allows common extensions and slash chords in intermediate mode only with evidence", () => {
@@ -49,9 +67,9 @@ describe("simplifySegments", () => {
     expect(out.every((item) => !item.simplified)).toBe(true);
   });
 
-  it("does not force a non-diatonic chord into the detected key", () => {
+  it("keeps a non-diatonic chord's pitch with a simple flat spelling", () => {
     const out = simplifySegments([seg("F#m", 0)], "beginner", { strengths: [0.9], keyRegions: KEY_C, bpm: 120 });
-    expect(out[0].chord).toBe("F#m");
+    expect(out[0].chord).toBe("Gbm");
   });
 
   it("marks only real chord changes as phrase starts", () => {

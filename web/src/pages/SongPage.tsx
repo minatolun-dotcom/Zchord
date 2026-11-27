@@ -166,6 +166,7 @@ export default function SongPage() {
     detectedMeter && detectedMeter.confidence >= METER_CONFIDENCE_THRESHOLD ? detectedMeter : null;
   // One stored analysis, many views: simplification never re-runs recognition.
   const displaySegments = useMemo<DisplaySegment[]>(() => {
+    const offset = transpose + capo;
     const simplified = simplifySegments(segments, mode, {
       strengths: song?.analysis?.match_strength ?? null,
       keyRegions: regions,
@@ -174,11 +175,12 @@ export default function SongPage() {
     let previousKey: string | null = null;
     return simplified.map((item, index) => {
       const raw = segments[index];
-      const flags = advancedChordFlags(raw, regions, previousKey, transpose + capo);
+      const flags = advancedChordFlags(raw, regions, previousKey, offset);
       previousKey = keyAt(raw.start, regions);
       return {
         ...item,
-        chord: transposeChord(item.chord, transpose + capo),
+        // Avoid a zero-semitone transpose: it would respell flats as sharps.
+        chord: offset ? transposeChord(item.chord, offset) : item.chord,
         inversion: mode === "advanced" ? flags.inversion : null,
         borrowed: mode === "advanced" && flags.borrowed,
         keyChange: mode === "advanced" && flags.keyChange,

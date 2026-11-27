@@ -505,6 +505,24 @@ describe("SongPage", () => {
     expect(mocks.getSong).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps simple beginner spellings when no transposition is applied", async () => {
+    mocks.getSong.mockResolvedValue({
+      ...song("ready"),
+      analysis: {
+        ...song("ready").analysis!,
+        segments: [{ start: 0, end: 2, chord: "D#maj7", confidence: 0.9 }],
+        key_regions: null,
+        match_strength: [0.9],
+      },
+    });
+
+    renderSong();
+    await screen.findByRole("button", { name: "Change chord D# at 0:00" });
+    fireEvent.click(screen.getByRole("button", { name: "Beginner" }));
+
+    expect(await screen.findByRole("button", { name: "Change chord Eb at 0:00" })).toBeInTheDocument();
+  });
+
   it("shows bounded match strength and advanced evidence for the active chord", async () => {
     mocks.getSong.mockResolvedValue({
       ...song("ready"),

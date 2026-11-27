@@ -3,9 +3,11 @@ import type { ChordSegment, DisplayMode, KeyRegion, DisplaySegment } from "./typ
 
 const CHORD_RE = /^([A-G][#b]?)(.*)$/;
 const WEAK_EVIDENCE = 0.55;
-const STRONG_EVIDENCE = 0.8;
 const MAJOR_TRIADS = ["", null, "m", null, "m", "", null, "", null, "m", null, "dim"];
 const MINOR_TRIADS = ["m", null, "dim", "", null, "m", null, "m", "", null, "", null];
+const FLAT_ROOTS: Record<string, string> = {
+  "C#": "Db", "D#": "Eb", "F#": "Gb", "G#": "Ab", "A#": "Bb",
+};
 
 export interface SimplificationEvidence {
   strengths?: number[] | null;
@@ -29,6 +31,12 @@ function triadCore(quality: string): string {
   if (quality.startsWith("dim")) return "dim";
   if (quality.startsWith("aug")) return "aug";
   return "";
+}
+
+/** Beginners get one of two triads only, with flat rather than sharp spellings. */
+function beginnerChord(root: string, quality: string): string {
+  const simpleRoot = FLAT_ROOTS[root] ?? root;
+  return simpleRoot + (minorCore(quality) || quality.startsWith("dim") ? "m" : "");
 }
 
 function keyAt(time: number, regions?: KeyRegion[] | null): string | null {
@@ -63,27 +71,28 @@ function visibleChord(
   const parts = split(raw.chord);
   if (!parts || raw.chord === "N") return raw.chord || "N";
   if (mode === "advanced") return raw.chord;
+  if (mode === "beginner") {
+    // No extensions, suspensions, slash basses or seventh chords here — even
+    // when the evidence for them is strong. That detail belongs to other modes.
+    return beginnerChord(parts.root, parts.quality);
+  }
 
   const durationBeats = Math.max(0, raw.end - raw.start) / beatSeconds;
-  const longEnough = durationBeats >= (mode === "beginner" ? 1 : 0.5);
+  const longEnough = durationBeats >= 0.5;
   const key = keyAt(raw.start, evidence.keyRegions);
   const diatonic = isDiatonic(raw.chord, key);
-  // Beginners only keep a seventh/suspension with real key evidence; a bare
-  // high similarity score without key context is not enough.
+  // Intermediate keeps extensions only with real key evidence; a bare high
+  // similarity score without key context is not enough.
   const harmonicContext = key !== null;
-  const strong = strength >= (mode === "beginner" ? STRONG_EVIDENCE : 0.7);
+  const strong = strength >= 0.7;
 
   let chord = parts.root + triadCore(parts.quality);
   if (strong && longEnough && harmonicContext && diatonic) {
     // Keep a genuinely supported extension/suspension; do not promote weak guesses.
-    if (mode === "beginner" && ["7", "maj7", "m7", "sus2", "sus4"].includes(parts.quality)) {
-      chord = raw.chord.split("/")[0];
-    } else if (mode === "intermediate") {
-      chord = raw.chord.split("/")[0];
-    }
+    chord = raw.chord.split("/")[0];
   }
   // Intermediate keeps important bass movement only with clear bass evidence.
-  if (mode === "intermediate" && parts.bass && strong && longEnough) {
+  if (parts.bass && strong && longEnough) {
     chord += `/${parts.bass}`;
   }
   return chord;
