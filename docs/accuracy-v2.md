@@ -19,6 +19,18 @@ license-unresolved and is never a headline comparison here.
   collapsed truth.
 - A metric whose ground truth is absent is marked `BLOCKED`, not zero.
 
+## BTC promotion gate
+
+GuitarSet is the **only corpus** behind any accuracy claim here; no
+Chordify site content is used and no unpaired annotations are scored.
+BTC stays **opt-in** via `REA_CHORD_ENGINE=btc` unless this gate passes:
+`raw_vocabulary_accuracy >= legacy + 0.02` and
+`transition_recall >= legacy - 0.01`, both on GuitarSet.
+Gate result: **NOT PROMOTED**.
+BTC is compared only when `ZCHORD_BTC_CHECKPOINT` (or the default
+checkpoint path) points to an existing file; without one it is excluded
+and the legacy/v2 pair is unchanged. No default engine is changed here.
+
 ## Mode: beginner
 
 ### legacy — blocked (0 tracks)
@@ -163,8 +175,5 @@ Error buckets: wrong_root=0, wrong_quality=0, false_extension=0, inversion=0, mi
 > `REA_GUITARSET_AUDIO_SHA256` to a locally verified digest.
 
 > **Phase-7 decision:** the durable, hand-maintained record is in
-> [`accuracy-v2-decision.md`](accuracy-v2-decision.md) — the gate is
-> **NOT EVALUABLE**, the default stays `legacy`, and no switch happens without
-> explicit approval. This pointer is part of the generated report and may be
-> replaced when `python -m server.benchmark_v2` rewrites this file; the
-> standalone record is the source of truth.
+> [`accuracy-v2-decision.md`](accuracy-v2-decision.md); no default engine
+> changes without explicit approval after an actual evaluation.

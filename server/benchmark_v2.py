@@ -65,7 +65,9 @@ GUITARSET_ARCHIVE_TARGETS: dict[str, str] = {
 }
 
 _ANNOTATION_SUFFIXES = (".jams", ".lab", ".csv", ".json")
-_ENGINE_ORDER = ("legacy", "nnls_v2")
+_ENGINE_ORDER = ("legacy", "nnls_v2", "btc")
+BTC_CHECKPOINT_ENV = "ZCHORD_BTC_CHECKPOINT"
+BTC_DEFAULT_CHECKPOINT: Path = ROOT / "data" / "models" / "btc_model_large_voca.pt"
 
 
 class GuitarSetUnavailable(RuntimeError):
@@ -271,11 +273,63 @@ def comparison_factories() -> dict[
     """Return the explicitly named (engine factory, fallback version) pairs.
 
     ``engine_module.get_engine()`` must never appear here: it follows
-    ``REA_CHORD_ENGINE`` (e.g. the documented ``nnls_v2`` opt-in) and would
-    silently compare the selected production engine with itself under the
+    ``REA_CHORD_ENGINE`` (e.g. the documented ``nnls_v2`` / ``btc`` opt-ins) and
+    would silently compare the selected production engine with itself under the
     "legacy" label, sharing one cache key and printing identical numbers.
+
+    BTC is added only when ``ZCHORD_BTC_CHECKPOINT`` (or the default local path)
+    points to an existing file: no checkpoint means no BTC benchmark candidate,
+    regardless of ``REA_CHORD_ENGINE``. The import stays lazy so a missing
+    checkpoint never pulls in torch.
     """
-    return {"legacy": (engine_module.LegacyEngine, "1"), "nnls_v2": (NNLSV2Engine, "2")}
+    factories: dict[str, tuple[Callable[[], engine_module.EngineProtocol], str]] = {
+        "legacy": (engine_module.LegacyEngine, "1"),
+        "nnls_v2": (NNLSV2Engine, "2"),
+    }
+    checkpoint = os.environ.get(BTC_CHECKPOINT_ENV, "").strip() or str(
+        BTC_DEFAULT_CHECKPOINT
+    )
+    if Path(checkpoint).is_file():
+        from server.btc_engine import BTCEngine
+
+        factories["btc"] = (BTCEngine, "btc-sl-1")
+    return factories
+
+
+def promotion_gate(results: dict[str, dict]) -> bool:
+    """Decide whether BTC may replace legacy, using GuitarSet evidence only.
+
+    The gate requires ``raw_vocabulary_accuracy >= legacy + 0.02`` and
+    ``transition_recall >= legacy - 0.01``. Both flat metric dictionaries and
+    the ``run_comparison()`` result shape (metrics under ``modes``) are accepted.
+    Missing, blocked or non-numeric metrics are never treated as zero or as a
+    promotion.
+    """
+
+    def metric(entry: dict, name: str) -> float | None:
+        value = entry.get(name)
+        if value is None and isinstance(entry.get("modes"), dict):
+            modes = entry["modes"]
+            primary = "intermediate" if "intermediate" in modes else next(iter(modes), None)
+            if primary is not None and isinstance(modes[primary], dict):
+                value = modes[primary].get("metrics", {}).get(name)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return float(value)
+        return None
+
+    legacy = results.get("legacy")
+    btc = results.get("btc")
+    if not isinstance(legacy, dict) or not isinstance(btc, dict):
+        return False
+    if legacy.get("status") == "blocked" or btc.get("status") == "blocked":
+        return False
+    legacy_raw = metric(legacy, "raw_vocabulary_accuracy")
+    legacy_recall = metric(legacy, "transition_recall")
+    btc_raw = metric(btc, "raw_vocabulary_accuracy")
+    btc_recall = metric(btc, "transition_recall")
+    if any(value is None for value in (legacy_raw, legacy_recall, btc_raw, btc_recall)):
+        return False
+    return btc_raw >= legacy_raw + 0.02 and btc_recall >= legacy_recall - 0.01
 
 
 # --- comparison -----------------------------------------------------------
@@ -546,10 +600,24 @@ def render_report(results: dict[str, dict], modes: list[DisplayMode]) -> str:
         "  collapsed truth.",
         "- A metric whose ground truth is absent is marked `BLOCKED`, not zero.",
         "",
+        "## BTC promotion gate",
+        "",
+        "GuitarSet is the **only corpus** behind any accuracy claim here; no",
+        "Chordify site content is used and no unpaired annotations are scored.",
+        "BTC stays **opt-in** via `REA_CHORD_ENGINE=btc` unless this gate passes:",
+        "`raw_vocabulary_accuracy >= legacy + 0.02` and",
+        "`transition_recall >= legacy - 0.01`, both on GuitarSet.",
+        f"Gate result: **{'PASSED' if promotion_gate(results) else 'NOT PROMOTED'}**.",
+        f"BTC is compared only when `{BTC_CHECKPOINT_ENV}` (or the default",
+        "checkpoint path) points to an existing file; without one it is excluded",
+        "and the legacy/v2 pair is unchanged. No default engine is changed here.",
+        "",
     ]
     for mode in modes:
         lines.extend([f"## Mode: {mode}", ""])
         for engine in _ENGINE_ORDER:
+            if engine not in results:
+                continue
             entry = results[engine]
             metrics = entry["modes"][mode]["metrics"]
             reasons = metrics["blocked_reasons"]
@@ -610,6 +678,14 @@ def render_report(results: dict[str, dict], modes: list[DisplayMode]) -> str:
                 "",
             ]
         )
+    lines.extend(
+        [
+            "> **Phase-7 decision:** the durable, hand-maintained record is in",
+            "> [`accuracy-v2-decision.md`](accuracy-v2-decision.md); no default engine",
+            "> changes without explicit approval after an actual evaluation.",
+            "",
+        ]
+    )
     return "\n".join(lines)
 
 
@@ -640,6 +716,9 @@ def main() -> None:
         " ".join(
             f"{name}={entry['status']}" for name, entry in results.items()
         )
+    )
+    print(
+        f"promotion gate: {'PASSED' if promotion_gate(results) else 'NOT PROMOTED'}"
     )
 
 

@@ -461,3 +461,136 @@ def test_comparison_factories_ignore_the_feature_flag(monkeypatch, tmp_path: Pat
     assert legacy_result != v2_result
     assert benchmark_v2.cache.read_cached(legacy_key) == legacy_result
     assert benchmark_v2.cache.read_cached(v2_key) == v2_result
+
+
+# --- BTC opt-in comparison and promotion gate -------------------------------
+
+
+def test_comparison_factories_omit_btc_without_checkpoint(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    """A missing checkpoint keeps the A/B pair unchanged, whatever the flag is."""
+    monkeypatch.delenv("ZCHORD_BTC_CHECKPOINT", raising=False)
+    monkeypatch.setattr(benchmark_v2, "BTC_DEFAULT_CHECKPOINT", tmp_path / "absent.pt")
+    monkeypatch.setattr(engine_module, "_ENGINE_NAME", "btc")
+
+    factories = benchmark_v2.comparison_factories()
+
+    assert set(factories) == {"legacy", "nnls_v2"}
+    assert factories["legacy"][0] is engine_module.LegacyEngine
+    assert factories["legacy"][1] == "1"
+    assert factories["nnls_v2"][0] is benchmark_v2.NNLSV2Engine
+    assert factories["nnls_v2"][1] == "2"
+
+
+def test_comparison_factories_include_btc_with_stub_checkpoint(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    """An existing ZCHORD_BTC_CHECKPOINT adds BTC without loading its weights."""
+    checkpoint = tmp_path / "btc-stub.pt"
+    checkpoint.write_bytes(b"not loaded during this test")
+    monkeypatch.setenv("ZCHORD_BTC_CHECKPOINT", str(checkpoint))
+    monkeypatch.setattr(engine_module, "_ENGINE_NAME", "legacy")
+
+    factories = benchmark_v2.comparison_factories()
+
+    assert set(factories) == {"legacy", "nnls_v2", "btc"}
+    assert factories["btc"][1] == "btc-sl-1"
+    assert factories["btc"][0]().name == "btc"
+
+
+def test_promotion_gate_accepts_brief_example():
+    """Three pp raw gain with a 0.5 pp recall loss clears the design thresholds."""
+    results = {
+        "legacy": {"raw_vocabulary_accuracy": 0.70, "transition_recall": 0.80},
+        "btc": {"raw_vocabulary_accuracy": 0.73, "transition_recall": 0.795},
+    }
+
+    assert benchmark_v2.promotion_gate(results) is True
+
+
+def test_promotion_gate_accepts_exact_boundaries():
+    """At least +2 pp raw and at most -1 pp recall are sufficient."""
+    results = {
+        "legacy": {"raw_vocabulary_accuracy": 0.70, "transition_recall": 0.80},
+        "btc": {"raw_vocabulary_accuracy": 0.72, "transition_recall": 0.79},
+    }
+
+    assert benchmark_v2.promotion_gate(results) is True
+
+
+@pytest.mark.parametrize(
+    "btc_metrics",
+    [
+        {"raw_vocabulary_accuracy": 0.71, "transition_recall": 0.80},
+        {"raw_vocabulary_accuracy": 0.73, "transition_recall": 0.78},
+    ],
+    ids=["one-pp-gain", "two-pp-recall-loss"],
+)
+def test_promotion_gate_rejects_small_gain_or_large_regression(btc_metrics: dict):
+    """One pp gain and two pp recall loss must never promote BTC."""
+    results = {
+        "legacy": {"raw_vocabulary_accuracy": 0.70, "transition_recall": 0.80},
+        "btc": btc_metrics,
+    }
+
+    assert benchmark_v2.promotion_gate(results) is False
+
+
+def test_promotion_gate_rejects_blocked_metrics():
+    """A blocked comparison has no numbers to promote on."""
+    results = {
+        "legacy": {"raw_vocabulary_accuracy": 0.70, "transition_recall": 0.80},
+        "btc": {"raw_vocabulary_accuracy": None, "transition_recall": None},
+    }
+
+    assert benchmark_v2.promotion_gate(results) is False
+
+
+def test_promotion_gate_reads_run_comparison_metric_shape():
+    """The gate works on the real harness result, not only on flat metrics."""
+    results = {
+        "legacy": {
+            "modes": {
+                "intermediate": {
+                    "metrics": {
+                        "raw_vocabulary_accuracy": 0.70,
+                        "transition_recall": 0.80,
+                    }
+                }
+            }
+        },
+        "btc": {
+            "modes": {
+                "intermediate": {
+                    "metrics": {
+                        "raw_vocabulary_accuracy": 0.73,
+                        "transition_recall": 0.795,
+                    }
+                }
+            }
+        },
+    }
+
+    assert benchmark_v2.promotion_gate(results) is True
+
+
+def test_blocked_report_records_gate_and_guitarset_only_scope(
+    tmp_path: Path, stub_engines: None
+):
+    """A blocked run states the gate outcome without inventing an accuracy."""
+    audio_dir = tmp_path / "empty-audio"
+    annotation_dir = tmp_path / "empty-annotations"
+    audio_dir.mkdir()
+    annotation_dir.mkdir()
+
+    result = run_comparison(audio_dir, annotation_dir, tmp_path, ["intermediate"])
+    report = (tmp_path / "accuracy-v2.md").read_text(encoding="utf-8")
+
+    assert all(entry["status"] == "blocked" for entry in result.values())
+    assert "GuitarSet" in report
+    assert "only corpus" in report.lower()
+    assert "opt-in" in report.lower()
+    assert "promotion gate" in report.lower()
+    assert "NOT PROMOTED" in report
+    assert "accuracy-v2-decision.md" in report  # generated reruns keep the pointer

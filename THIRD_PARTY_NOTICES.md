@@ -93,12 +93,12 @@ full license texts ship with each installed distribution (check the installed
 
 ## Recognition model
 
-There are no pretrained model weights, vendor chord dictionaries, or downloaded
-models in this project. `server/recognizer.py` computes its chord templates from
-the note sets in `server/theory.py` at import time, so no third-party model license
-applies to the recognizer itself.
+`server/recognizer.py` computes its chord templates from the note sets in
+`server/theory.py` at import time, so no third-party model license applies to the
+recognizer itself. No model weights are bundled with this repository: `data/` is
+gitignored and no checkpoint is committed.
 
-The opt-in `nnls_v2` engine is also in-house code: it uses librosa (ISC) primitives
+The opt-in `nnls_v2` engine is in-house code: it uses librosa (ISC) primitives
 plus our own NNLS chroma, key estimation, decoding and segmentation, and ships no
 bundled weights, checkpoints or vendor models. It is registered in
 `server/engine.py` but the **default remains `legacy`**: the Phase-7 accuracy gate
@@ -106,6 +106,25 @@ is blocked/not evaluable in this checkout and a default switch requires separate
 explicit approval (see `docs/accuracy-v2-decision.md`). The benchmark's GuitarSet archives
 are CC BY 4.0, downloaded locally and never bundled; no new third-party asset is
 introduced by v2.
+
+The opt-in `btc` engine uses inference helpers ported from the MIT-licensed
+ChordMiniModel project (<https://github.com/ptnghia-j/ChordMiniModel>, MIT License,
+`Copyright (c) 2026 ChordMini contributors`) into `server/btc_inference.py`; the
+source mapping and adaptations are recorded in that module's docstring. Its
+BTC-SL checkpoint `btc_model_large_voca.pt` (170-class vocabulary) is an upstream
+artifact selected by the operator through `ZCHORD_BTC_CHECKPOINT`, defaulting to
+`data/models/btc_model_large_voca.pt`. The local verification copy was held
+outside the worktree under `/tmp/opencode/ChordMiniModel/checkpoints/` and is not
+committed; redistributing the weight bytes requires confirming the upstream
+license covers that artifact. `comparison_factories()` adds `btc` to the A/B run
+only when that checkpoint path exists, and never because `REA_CHORD_ENGINE` is set.
+
+Accuracy claims are GuitarSet-only (CC BY 4.0). No Chordify site content is
+scraped or committed, and CASD annotations without paired audio are not scored.
+The promotion gate requires `raw_vocabulary_accuracy >= legacy + 0.02` and
+`transition_recall >= legacy - 0.01` on GuitarSet; the current run is `blocked`
+(no GuitarSet audio installed locally) and therefore reports `NOT PROMOTED`, with
+`legacy` still the default engine and BTC remaining opt-in.
 
 ## YouTube content and thumbnails
 
