@@ -241,6 +241,29 @@ describe("coordinated beat scroll", () => {
     expect(frames).toHaveLength(3);
   });
 
+  it("moves the active beat from the audio clock, without waiting for React time updates", () => {
+    const { container } = render(<AnimatedTimeline />);
+    const audio = setupAudio();
+    const cells = () => Array.from(container.querySelectorAll<HTMLElement>(".beat-cell"));
+
+    // The currentTime prop stays 0 for the whole test; only the audio clock moves.
+    expect(cells()[0]).toHaveClass("is-active");
+    act(() => { fireEvent.play(audio); });
+
+    act(() => { audio.currentTime = 1.25; frames[frames.length - 1]?.(1000); });
+    expect(cells()[2]).toHaveClass("is-active");
+    expect(cells()[2]).toHaveAttribute("aria-current", "true");
+    expect(cells()[0]).not.toHaveClass("is-active");
+
+    act(() => { audio.currentTime = 2.25; frames[frames.length - 1]?.(1016); });
+    expect(cells()[4]).toHaveClass("is-active");
+    expect(cells()[2]).not.toHaveClass("is-active");
+
+    act(() => { audio.currentTime = 3.25; fireEvent.seeked(audio); });
+    expect(cells()[6]).toHaveClass("is-active");
+    expect(cells()[4]).not.toHaveClass("is-active");
+  });
+
   it("keeps a single loop when play fires repeatedly", () => {
     render(<AnimatedTimeline />);
     const audio = setupAudio();

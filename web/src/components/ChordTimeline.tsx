@@ -143,6 +143,9 @@ export default function ChordTimeline({
   const activeBeat = useBeatGrid
     ? Math.min(cells.length - 1, Math.max(0, Math.floor(currentTime / (60 / (bpm as number)))))
     : -1;
+  // With an audio clock available, the RAF loop owns the highlight directly so
+  // it moves on every frame instead of at coarse, irregular timeupdate events.
+  const animated = Boolean(audioRef && bpm && bpm > 0 && !reducedMotion && useBeatGrid);
   // One scroll surface, one animation loop. The viewport never moves; the
   // track is translated from the audio clock, without per-frame React renders.
   useEffect(() => {
@@ -177,6 +180,21 @@ export default function ChordTimeline({
     if (reducedMotion || !beatSeconds) return;
 
     const audio = audioRef?.current ?? null;
+    const beatCells = Array.from(track.querySelectorAll<HTMLElement>(".beat-cell"));
+    let activeCell = -1;
+    const applyActive = (time: number) => {
+      const beat = Math.min(beatCells.length - 1, Math.max(0, Math.floor(time / beatSeconds)));
+      if (beat === activeCell) return;
+      if (activeCell >= 0) {
+        beatCells[activeCell]?.classList.remove("is-active");
+        beatCells[activeCell]?.removeAttribute("aria-current");
+      }
+      beatCells[beat]?.classList.add("is-active");
+      beatCells[beat]?.setAttribute("aria-current", "true");
+      activeCell = beat;
+    };
+    applyActive(audio?.currentTime ?? 0);
+
     let frame: number | null = null;
     let playing = false;
     const tick = () => {
@@ -185,6 +203,7 @@ export default function ChordTimeline({
         frame = null;
         return;
       }
+      applyActive(element.currentTime);
       position(element.currentTime);
       frame = requestAnimationFrame(tick);
     };
@@ -201,7 +220,10 @@ export default function ChordTimeline({
     };
     const seeked = () => {
       const element = audioRef?.current;
-      if (element) position(element.currentTime);
+      if (element) {
+        applyActive(element.currentTime);
+        position(element.currentTime);
+      }
     };
     let resumeOnVisible = false;
     const visibility = () => {
@@ -267,7 +289,7 @@ export default function ChordTimeline({
                   type="button"
                   className={[
                     "beat-cell",
-                    cell.beat === activeBeat ? "is-active" : "",
+                    !animated && cell.beat === activeBeat ? "is-active" : "",
                     cell.isBarStart ? "is-bar-start" : "",
                     cell.segmentIndex === editingIndex ? "is-editing" : "",
                   ]
@@ -279,7 +301,7 @@ export default function ChordTimeline({
                       ? `Change chord ${cell.chord} at ${formatTime(cell.time)}`
                       : `Continuation of ${cell.chord}, beat ${cell.beat + 1}`
                   }
-                  aria-current={cell.beat === activeBeat ? "true" : undefined}
+                  aria-current={!animated && cell.beat === activeBeat ? "true" : undefined}
                   onClick={() => onEdit(cell.segmentIndex)}
                 >
                   {cell.showChord ? cell.chord : ""}

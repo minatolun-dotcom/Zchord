@@ -251,6 +251,8 @@ describe("SongPage", () => {
     if (!audio) throw new Error("audio element missing");
     audio.currentTime = 2.5;
     fireEvent.timeUpdate(audio);
+    // A real seek fires `seeked`; the timeline follows the audio clock from it.
+    fireEvent.seeked(audio);
 
     expect(screen.getByRole("button", { name: "Continuation of G, beat 6" })).toHaveClass("is-active");
     expect(active).not.toHaveClass("is-active");
