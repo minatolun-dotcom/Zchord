@@ -1002,7 +1002,7 @@ body {
 }
 
 .landing-console {
-  width: min(100%, 620px);
+  width: min(100%, 860px);
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -1702,6 +1702,10 @@ body {
   align-items: center;
 }
 
+.youtube-controls {
+  width: 100%;
+}
+
 .landing-title {
   display: flex;
   align-items: center;
@@ -1723,6 +1727,7 @@ body {
 
 .landing-search {
   position: relative;
+  width: 100%;
   padding: 5px;
   gap: 6px;
 }
@@ -2131,4 +2136,45 @@ body {
   .admin-field input {
     width: 100%;
   }
+}
+
+/* Analysis progress ------------------------------------------------------ */
+
+.analysis-progress {
+  width: min(100%, 460px);
+  margin: 0 auto;
+  padding: 0;
+}
+
+.analysis-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.analysis-progress-head strong {
+  font-size: 1.4rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.analysis-progress-head span {
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+}
+
+.analysis-progress-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--paper-sunken);
+  overflow: hidden;
+}
+
+.analysis-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 200ms var(--ease-out);
 }

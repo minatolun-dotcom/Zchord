@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+import type { ChordSegment, KeyRegion } from "./types";
+import { simplifySegments } from "./chordSimplification";
+
+function seg(chord: string, start: number, end = start + 0.5, confidence = 0.8): ChordSegment {
+  return { start, end, chord, confidence };
+}
+
+const KEY_C: KeyRegion[] = [{ start: 0, end: 100, key: "C", confidence: 0.9 }];
+
+describe("simplifySegments", () => {
+  it("reduces uncertain complex chords to triads in beginner mode", () => {
+    const raw = [seg("Gmaj7", 0), seg("Cmaj7", 0.5), seg("Em7", 1), seg("Dadd9", 1.5), seg("D/F#", 2)];
+    const out = simplifySegments(raw, "beginner", { strengths: [0.4, 0.3, 0.5, 0.2, 0.4], keyRegions: KEY_C, bpm: 120 });
+    expect(out.map((item) => item.chord)).toEqual(["G", "C", "Em", "D", "D"]);
+    expect(out.every((item) => item.simplified)).toBe(true);
+  });
+
+  it("keeps a genuinely strong diatonic seventh in beginner mode", () => {
+    const raw = [seg("Cmaj7", 0, 2.4)];
+    const out = simplifySegments(raw, "beginner", { strengths: [0.95], keyRegions: KEY_C, bpm: 120 });
+    expect(out[0].chord).toBe("Cmaj7");
+    expect(out[0].simplified).toBe(false);
+  });
+
+  it("allows common extensions and slash chords in intermediate mode only with evidence", () => {
+    const raw = [seg("Cmaj7", 0, 2), seg("Gsus4", 2, 2.5), seg("Dadd9", 2.5, 3), seg("D/F#", 3, 3.5)];
+    const out = simplifySegments(raw, "intermediate", {
+      strengths: [0.9, 0.85, 0.3, 0.9],
+      keyRegions: KEY_C,
+      bpm: 120,
+    });
+    expect(out.map((item) => item.chord)).toEqual(["Cmaj7", "Gsus4", "D", "D/F#"]);
+  });
+
+  it("folds complex chords in intermediate mode without key evidence", () => {
+    const out = simplifySegments([seg("Dadd9", 0, 2, 0.7)], "intermediate", {
+      strengths: [0.7],
+      keyRegions: null,
+      bpm: 120,
+    });
+    expect(out[0].chord).toBe("D");
+  });
+
+  it("preserves detailed harmony in advanced mode", () => {
+    const raw = [seg("Cmaj7", 0), seg("D/F#", 0.5), seg("Em7", 1)];
+    const out = simplifySegments(raw, "advanced", { strengths: [0.2, 0.3, 0.4], keyRegions: KEY_C, bpm: 120 });
+    expect(out.map((item) => item.chord)).toEqual(["Cmaj7", "D/F#", "Em7"]);
+    expect(out.every((item) => !item.simplified)).toBe(true);
+  });
+
+  it("does not force a non-diatonic chord into the detected key", () => {
+    const out = simplifySegments([seg("F#m", 0)], "beginner", { strengths: [0.9], keyRegions: KEY_C, bpm: 120 });
+    expect(out[0].chord).toBe("F#m");
+  });
+
+  it("marks only real chord changes as phrase starts", () => {
+    const raw = [seg("G", 0), seg("G", 0.5), seg("G", 1), seg("D", 1.5), seg("D", 2), seg("Em", 2.5), seg("Em", 3), seg("C", 3.5)];
+    const out = simplifySegments(raw, "beginner", {
+      strengths: raw.map(() => 0.9),
+      keyRegions: KEY_C,
+      bpm: 120,
+    });
+    expect(out.map((item) => item.startsPhrase)).toEqual([true, false, false, true, false, true, false, true]);
+  });
+
+  it("does not create a transition for an uncertain chord surrounded by the same chord", () => {
+    const raw = [seg("C", 0), seg("G", 0.5), seg("C", 1)];
+    const out = simplifySegments(raw, "beginner", {
+      strengths: [0.9, 0.2, 0.9],
+      keyRegions: KEY_C,
+      bpm: 120,
+    });
+    expect(out[1].startsPhrase).toBe(false);
+    expect(out[2].startsPhrase).toBe(false);
+  });
+
+  it("keeps a returning chord as a new phrase", () => {
+    const raw = [seg("C", 0), seg("G", 0.5), seg("C", 1)];
+    const out = simplifySegments(raw, "beginner", {
+      strengths: [0.9, 0.9, 0.9],
+      keyRegions: KEY_C,
+      bpm: 120,
+    });
+    expect(out.map((item) => item.startsPhrase)).toEqual([true, true, true]);
+  });
+
+  it("normalizes enharmonic identities so repeated chords stay blank", () => {
+    const raw = [seg("C", 0), seg("B#", 0.5), seg("Db", 1), seg("C#", 1.5)];
+    const out = simplifySegments(raw, "advanced", {
+      strengths: [0.9, 0.9, 0.9, 0.9],
+      keyRegions: KEY_C,
+      bpm: 120,
+    });
+    expect(out.map((item) => item.startsPhrase)).toEqual([true, false, true, false]);
+  });
+});

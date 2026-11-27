@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { chordIdentity } from "../chordSimplification";
 import { formatTime } from "./Player";
 import type { ChordSegment } from "../types";
 
@@ -27,9 +28,26 @@ export function beatCells(segments: ChordSegment[], bpm: number | null | undefin
   const beatSeconds = 60 / bpm;
   const lastEnd = segments[segments.length - 1].end;
   const total = Math.max(1, Math.ceil(lastEnd / beatSeconds));
+  const hasPhraseFlags = segments.some(
+    (segment) => typeof (segment as { startsPhrase?: unknown }).startsPhrase === "boolean",
+  );
+  // A real chord boundary belongs to the nearest beat, not to whatever segment
+  // happens to cover the beat's left edge.
+  const phraseStarts = new Map<number, number>();
+  if (hasPhraseFlags) {
+    segments.forEach((segment, index) => {
+      if ((segment as { startsPhrase?: boolean }).startsPhrase !== true) return;
+      const beat = Math.min(total - 1, Math.max(0, Math.round(segment.start / beatSeconds)));
+      phraseStarts.set(beat, index);
+    });
+  }
+  let previousIdentity: string | null = null;
   return Array.from({ length: total }, (_, beat) => {
     const time = beat * beatSeconds;
-    let segmentIndex = segments.findIndex((segment) => time >= segment.start && time < segment.end);
+    const startingIndex = phraseStarts.get(beat);
+    let segmentIndex = startingIndex ?? segments.findIndex(
+      (segment) => time >= segment.start && time < segment.end,
+    );
     if (segmentIndex < 0) {
       segmentIndex = 0;
       for (let index = segments.length - 1; index >= 0; index -= 1) {
@@ -40,13 +58,17 @@ export function beatCells(segments: ChordSegment[], bpm: number | null | undefin
       }
     }
     const segment = segments[segmentIndex];
-    const firstBeat = Math.floor(segment.start / beatSeconds);
+    const identity = chordIdentity(segment.chord);
+    const showChord = hasPhraseFlags
+      ? startingIndex === segmentIndex
+      : identity !== previousIdentity;
+    previousIdentity = identity;
     return {
       beat,
       time,
       segmentIndex,
       chord: segment.chord,
-      showChord: beat === firstBeat,
+      showChord,
     };
   });
 }

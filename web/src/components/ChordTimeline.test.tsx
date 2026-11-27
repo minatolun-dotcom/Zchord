@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ChordSegment } from "../types";
+import type { ChordSegment, DisplaySegment } from "../types";
 import ChordTimeline, { TIMELINE_GAP_PX, beatCells } from "./ChordTimeline";
 
 const SEGMENT_COUNT = 64; // a three-minute song produces far more than this
@@ -53,6 +53,66 @@ describe("beatCells", () => {
     expect(cells[0].beat).toBe(0);
     expect(cells[4].beat).toBe(4);
     expect(cells[1].segmentIndex).toBe(0);
+  });
+});
+
+function phraseSegments(values: Array<[string, number, boolean?]>): DisplaySegment[] {
+  return values.map(([chord, start, phrase], index) => ({
+    start,
+    end: start + 0.5,
+    chord,
+    confidence: 0.9,
+    simplified: false,
+    uncertain: false,
+    startsPhrase: phrase ?? index === 0,
+    inversion: null,
+    borrowed: false,
+    keyChange: false,
+  }));
+}
+
+describe("beat labels", () => {
+  it("blanks repeated chords and re-labels a returning chord", () => {
+    const cells = beatCells(
+      phraseSegments([
+        ["G", 0], ["G", 0.5, false], ["G", 1, false],
+        ["D", 1.5, true], ["D", 2, false],
+        ["Em", 2.5, true], ["Em", 3, false],
+        ["C", 3.5, true],
+      ]),
+      120,
+    );
+    expect(cells.map((cell) => (cell.showChord ? cell.chord : ""))).toEqual([
+      "G", "", "", "D", "", "Em", "", "C",
+    ]);
+  });
+
+  it("uses normalized identity so enharmonic repeats stay blank", () => {
+    const cells = beatCells(
+      phraseSegments([["C", 0], ["B#", 0.5, false], ["Db", 1, true], ["C#", 1.5, false]]),
+      120,
+    );
+    expect(cells.map((cell) => (cell.showChord ? cell.chord : ""))).toEqual(["C", "", "Db", ""]);
+  });
+
+  it("aligns a between-beat change to the nearest beat", () => {
+    const cells = beatCells(
+      phraseSegments([
+        ["C", 0, true],
+        ["G", 1.2, true],
+      ]),
+      120,
+    );
+    expect(cells[2].showChord).toBe(true);
+    expect(cells[2].chord).toBe("G");
+  });
+
+  it("keeps uncertain isolated changes unlabelled", () => {
+    const cells = beatCells(
+      phraseSegments([["C", 0], ["G", 0.5, false], ["C", 1, false]]),
+      120,
+    );
+    expect(cells.map((cell) => (cell.showChord ? cell.chord : ""))).toEqual(["C", "", ""]);
   });
 });
 

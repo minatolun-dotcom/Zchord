@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+import server.cache as cache
 import server.config as config
 import server.jobs as jobs
 from server.recognizer import FramePrediction
@@ -22,6 +23,32 @@ def data_dir(tmp_path, monkeypatch):
 
 def _meta(song_id: str, title: str) -> SongMeta:
     return SongMeta(id=song_id, title=title, source="upload", status=Status.QUEUED)
+
+
+def test_start_job_reports_progress_and_stage(data_dir, tmp_path, monkeypatch):
+    song_id = "c" * 32
+    wav = tmp_path / "audio.wav"
+    wav.write_bytes(b"WAV")
+    jobs.create_job(song_id, "Song", "upload")
+    monkeypatch.setattr(cache, "CACHE_DIR", tmp_path / "cache")
+    observed: list[tuple[float | None, str | None]] = []
+
+    class StubEngine:
+        name = "stub"
+
+        def analyze(self, path):
+            meta = jobs.get_song(song_id)
+            observed.append((meta.progress, meta.progress_stage))
+            return jobs.AnalysisResult(segments=[], instrument="guitar", model="stub")
+
+    monkeypatch.setattr(jobs.engine, "get_engine", lambda: StubEngine())
+
+    jobs.start_job(song_id, wav, "upload")
+
+    assert observed == [(0.45, "Finding chords")]
+    final = jobs.get_song(song_id)
+    assert final.progress == 1.0
+    assert final.progress_stage == "Ready"
 
 
 def test_start_job_stores_bpm_from_beat_grid(data_dir, tmp_path, monkeypatch):

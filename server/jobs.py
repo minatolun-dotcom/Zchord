@@ -98,6 +98,16 @@ def fail_job(song_id: str, error: str) -> SongMeta:
     return meta
 
 
+def set_progress(song_id: str, progress: float, stage: str) -> None:
+    """Publish a coarse analysis stage so a polling UI can show real activity."""
+    meta = get_song(song_id)
+    if meta.status not in (Status.QUEUED, Status.PROCESSING):
+        return
+    meta.progress = min(1.0, max(0.0, progress))
+    meta.progress_stage = stage
+    _write(_meta_path(song_id), meta)
+
+
 def start_job(song_id: str, wav_path: Path, source: str) -> None:
     """Run recognition in a FastAPI background task and persist the result."""
     meta = get_song(song_id)
@@ -105,9 +115,11 @@ def start_job(song_id: str, wav_path: Path, source: str) -> None:
     meta.error = None
     meta.source = source
     _write(_meta_path(song_id), meta)
+    set_progress(song_id, 0.1, "Reading audio")
     try:
         wav = Path(wav_path)
         instance = engine.get_engine()
+        set_progress(song_id, 0.45, "Finding chords")
         # The cache holds raw engine output only. Corrections live solely in
         # the per-song analysis.json and are never written back to the cache.
         key = cache.cache_key(
@@ -123,9 +135,12 @@ def start_job(song_id: str, wav_path: Path, source: str) -> None:
     except Exception as exc:
         fail_job(song_id, _error_text(exc))
         return
+    set_progress(song_id, 0.8, "Preparing timeline")
     _write(_analysis_path(song_id), analysis)
     meta.status = Status.READY
     meta.error = None
+    meta.progress = 1.0
+    meta.progress_stage = "Ready"
     _write(_meta_path(song_id), meta)
 
 

@@ -33,6 +33,10 @@ export interface AnalysisResult {
 
 export interface DisplaySegment extends ChordSegment {
   simplified: boolean;
+  /** Low-confidence frame evidence; never creates an isolated transition. */
+  uncertain: boolean;
+  /** True only at a real, normalized chord change aligned to a beat. */
+  startsPhrase: boolean;
   inversion: string | null;
   borrowed: boolean;
   keyChange: boolean;
@@ -45,6 +49,9 @@ export interface SongMeta {
   status: Status;
   error: string | null;
   duration: number | null;
+  /** Coarse real progress (0..1) and the active backend stage, when available. */
+  progress?: number | null;
+  progress_stage?: string | null;
 }
 
 export interface SearchResult {

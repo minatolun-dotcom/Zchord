@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { api } from "../api";
 import { transposeChord } from "../chords";
+import { simplifySegments } from "../chordSimplification";
+import AnalysisProgress from "../components/AnalysisProgress";
 import ChordTimeline from "../components/ChordTimeline";
 import FretboardDiagram from "../components/FretboardDiagram";
 import InstrumentSwitcher from "../components/InstrumentSwitcher";
@@ -156,24 +158,27 @@ export default function SongPage() {
 
   const bpm = song?.analysis?.bpm ?? null;
   const regions = song?.analysis?.key_regions;
-  // One stored analysis, many views: folding never re-runs recognition.
+  // One stored analysis, many views: simplification never re-runs recognition.
   const displaySegments = useMemo<DisplaySegment[]>(() => {
+    const simplified = simplifySegments(segments, mode, {
+      strengths: song?.analysis?.match_strength ?? null,
+      keyRegions: regions,
+      bpm,
+    });
     let previousKey: string | null = null;
-    const mapped = segments.map((segment) => {
-      const mappedChord = mapChordForMode(segment.chord, mode);
-      const flags = advancedChordFlags(segment, regions, previousKey, transpose + capo);
-      previousKey = keyAt(segment.start, regions);
+    return simplified.map((item, index) => {
+      const raw = segments[index];
+      const flags = advancedChordFlags(raw, regions, previousKey, transpose + capo);
+      previousKey = keyAt(raw.start, regions);
       return {
-        ...segment,
-        chord: transposeChord(mappedChord.chord, transpose + capo),
-        simplified: mappedChord.simplified,
+        ...item,
+        chord: transposeChord(item.chord, transpose + capo),
         inversion: mode === "advanced" ? flags.inversion : null,
         borrowed: mode === "advanced" && flags.borrowed,
         keyChange: mode === "advanced" && flags.keyChange,
       };
     });
-    return mapped;
-  }, [segments, regions, mode, transpose, capo]);
+  }, [segments, regions, bpm, song?.analysis?.match_strength, mode, transpose, capo]);
 
   if (missing) {
     return (
@@ -203,12 +208,7 @@ export default function SongPage() {
     return (
       <SongShell>
         <div className="loading-page">
-          <h1>Preparing your song</h1>
-          <p>
-            {status === "processing"
-              ? "Reading the chords and lining them up with the beat."
-              : "Your song is in the queue. This page updates on its own."}
-          </p>
+          <AnalysisProgress progress={meta?.progress} stage={meta?.progress_stage} />
           <LoadingBeat />
           {status ? <StatusBadge status={status} /> : <p className="pending-note mono">Looking for the song…</p>}
           <MusicQuote />

@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MUSIC_FACTS } from "../components/LoadingBeat";
@@ -108,7 +108,8 @@ describe("SongPage", () => {
       await Promise.resolve();
     });
     expect(mocks.getSong).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(/preparing your song/i)).toBeInTheDocument();
+    expect(screen.getByText("0%")).toBeInTheDocument();
+    expect(screen.getByText(/starting analysis/i)).toBeInTheDocument();
     expect(screen.getByTestId("loading-beat")).toBeInTheDocument();
     expect(MUSIC_FACTS.some((fact) => screen.queryByText(`“${fact}”`) !== null)).toBe(true);
 
@@ -191,6 +192,43 @@ describe("SongPage", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("server down");
   });
 
+  it("shows percentage progress and the active stage instead of static analyzing text", async () => {
+    mocks.getSong.mockResolvedValue({
+      ...song("processing"),
+      meta: { ...song("processing").meta, progress: 0.45, progress_stage: "Finding chords" },
+    });
+
+    renderSong();
+
+    expect(await screen.findByText("45%")).toBeInTheDocument();
+    expect(screen.getByText(/finding chords/i)).toBeInTheDocument();
+    expect(screen.queryByText(/preparing your song/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/reading the chords/i)).not.toBeInTheDocument();
+  });
+
+  it("uses one simplified chord representation in the timeline, caption and diagrams", async () => {
+    const raw = [0, 0.5, 1].map((start) => ({ start, end: start + 0.5, chord: "Gmaj7", confidence: 0.2 }));
+    mocks.getSong.mockResolvedValue({
+      ...song("ready"),
+      analysis: {
+        ...song("ready").analysis!,
+        segments: raw,
+        match_strength: [0.2, 0.2, 0.2],
+      },
+    });
+
+    renderSong();
+    await screen.findByRole("button", { name: "Change chord G at 0:00" });
+    fireEvent.click(screen.getByRole("button", { name: "Beginner" }));
+
+    expect((await screen.findAllByText("G")).length).toBeGreaterThan(1);
+    const timeline = screen.getByRole("group", { name: /chord timeline/i });
+    expect(within(timeline).getByText("G")).toBeInTheDocument();
+    expect(within(timeline).getAllByRole("button", { name: /^Change chord G at/ })).toHaveLength(1);
+    expect(within(timeline).getAllByRole("button", { name: /^Continuation of G/ })).toHaveLength(2);
+    expect(screen.queryByText(/Gmaj7/)).not.toBeInTheDocument();
+  });
+
   it("shows the stored error when analysis fails", async () => {
     mocks.getSong.mockResolvedValue({
       ...song("failed"),
@@ -251,6 +289,31 @@ describe("SongPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /capo up/i }));
     expect(await screen.findByRole("button", { name: "Change chord D at 0:00" })).toBeInTheDocument();
+  });
+
+  it("keeps timeline, caption and diagrams in the same key after capo changes", async () => {
+    renderSong();
+    await screen.findByRole("button", { name: "Change chord C at 0:00" });
+
+    fireEvent.click(screen.getByRole("button", { name: /capo up/i }));
+
+    expect(await screen.findByRole("button", { name: "Change chord C# at 0:00" })).toBeInTheDocument();
+    expect((await screen.findAllByText("C#")).length).toBeGreaterThan(1);
+    fireEvent.click(screen.getByRole("tab", { name: "Chords" }));
+    // Capo changes the sounding chord but the fingering stays at the lower shape.
+    const trio = await screen.findByRole("img", { name: /fretboard diagram for c/i });
+    expect(trio).toBeInTheDocument();
+  });
+
+  it("does not change chord labels when playback speed changes", async () => {
+    renderSong();
+    const before = await screen.findAllByRole("button", { name: /^Change chord/ });
+    const labels = before.map((item) => item.textContent);
+
+    fireEvent.click(screen.getByRole("button", { name: /playback speed/i }));
+
+    const after = screen.getAllByRole("button", { name: /^Change chord/ });
+    expect(after.map((item) => item.textContent)).toEqual(labels);
   });
 
   it("switches between the wave, grid and chord views", async () => {
@@ -319,6 +382,8 @@ describe("SongPage", () => {
       analysis: {
         ...song("ready").analysis!,
         segments: [{ start: 0, end: 2, chord: "Cmaj7", confidence: 0.9 }],
+        key_regions: [{ start: 0, end: 10, key: "C", confidence: 0.9 }],
+        match_strength: [0.75],
       },
     });
 

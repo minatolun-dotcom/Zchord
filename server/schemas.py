@@ -32,6 +32,10 @@ class SongMeta(BaseModel):
     status: Status
     error: str | None = None
     duration: float | None = None
+    # Coarse, honest analysis progress for polling UIs. Bounded 0..1; the stage
+    # names what the backend is doing, not a percentage of audio processed.
+    progress: float | None = None
+    progress_stage: str | None = None
 
 
 class AnalysisResult(BaseModel):
