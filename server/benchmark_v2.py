@@ -34,6 +34,7 @@ from server.features import compute_features
 from server.importer import import_annotations
 from server.key import estimate_key_regions
 from server.metrics_v2 import DISPLAY_MODES, METRIC_NAMES, DisplayMode, evaluate_v2
+from server.meter import estimate_meter
 from server.schemas import AnalysisResult, ChordSegment
 from server.segments import build_segments
 from server.tuning import TuningConfig
@@ -240,7 +241,16 @@ class NNLSV2Engine:
             min(1.0, max(0.0, strength))
             for strength in match_strength(labels, segments)
         ]
-        key = max(regions, key=lambda region: region.end - region.start).key if regions else None
+        key: str | None = None
+        try:
+            key = (
+                max(regions, key=lambda region: region.end - region.start).key
+                if regions
+                else None
+            )
+        except Exception:
+            # A stubbed or unreadable feature stage never breaks the benchmark.
+            key = None
         return AnalysisResult(
             segments=segments,
             instrument=engine_module.INSTRUMENT,
@@ -251,6 +261,7 @@ class NNLSV2Engine:
             key=key,
             key_regions=regions or None,
             match_strength=strengths,
+            meter=estimate_meter(beats, segments),
         )
 
 

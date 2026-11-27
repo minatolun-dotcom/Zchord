@@ -97,6 +97,92 @@ def test_legacy_engine_wraps_recognizer_and_align(monkeypatch, tmp_path):
     assert calls == [("predict_chords", wav), ("beat_grid", wav)]
 
 
+def test_legacy_engine_populates_key(monkeypatch, tmp_path):
+    """The legacy engine stores the longest detected key region, never invents one."""
+    import numpy as np
+
+    from server.features import FeatureSet
+    from server.key import KeyRegion
+
+    wav = tmp_path / "audio.wav"
+    wav.write_bytes(b"WAV")
+    monkeypatch.setattr(
+        "server.recognizer.predict_chords",
+        lambda _path: [FramePrediction(time=0.0, symbol="C", confidence=0.9)],
+    )
+    monkeypatch.setattr("server.align.beat_grid", lambda _path: [0.0, 0.5, 1.0, 1.5])
+    monkeypatch.setattr(
+        "server.features.compute_features",
+        lambda _path, _config: FeatureSet(
+            chroma=np.tile(np.eye(12)[0], (20, 1)).T,
+            bass_chroma=np.tile(np.eye(12)[0], (20, 1)).T,
+            times=np.arange(20) * 0.1,
+            tuning_cents=0.0,
+            harmonic_change=np.zeros(20),
+        ),
+    )
+    monkeypatch.setattr(
+        "server.key.estimate_key_regions",
+        lambda _features, _config: [KeyRegion(start=0.0, end=2.0, key="C", confidence=0.5)],
+    )
+
+    result = LegacyEngine().analyze(wav)
+
+    assert result.key == "C"
+
+
+def test_legacy_engine_leaves_key_null_without_evidence(monkeypatch, tmp_path):
+    """A stubbed or unreadable feature stage must never break the analysis."""
+    wav = tmp_path / "audio.wav"
+    wav.write_bytes(b"WAV")
+
+    def _raising(_features, _config):
+        raise RuntimeError("stubbed key stage unavailable")
+
+    monkeypatch.setattr("server.recognizer.predict_chords", lambda _path: [])
+    monkeypatch.setattr("server.align.beat_grid", lambda _path: [])
+    monkeypatch.setattr("server.features.compute_features", lambda _path, _config: None)
+    monkeypatch.setattr("server.key.estimate_key_regions", _raising)
+
+    result = LegacyEngine().analyze(wav)
+
+    assert result.key is None
+
+
+def test_legacy_engine_leaves_key_null_when_no_regions(monkeypatch, tmp_path):
+    """No key regions means no evidence, not a fabricated key."""
+    import numpy as np
+
+    from server.features import FeatureSet
+
+    wav = tmp_path / "audio.wav"
+    wav.write_bytes(b"WAV")
+    monkeypatch.setattr(
+        "server.recognizer.predict_chords",
+        lambda _path: [FramePrediction(time=0.0, symbol="C", confidence=0.9)],
+    )
+    monkeypatch.setattr("server.align.beat_grid", lambda _path: [0.0, 0.5, 1.0, 1.5])
+    monkeypatch.setattr(
+        "server.features.compute_features",
+        lambda _path, _config: FeatureSet(
+            chroma=np.tile(np.eye(12)[0], (20, 1)).T,
+            bass_chroma=np.tile(np.eye(12)[0], (20, 1)).T,
+            times=np.arange(20) * 0.1,
+            tuning_cents=0.0,
+            harmonic_change=np.zeros(20),
+        ),
+    )
+    monkeypatch.setattr(
+        "server.key.estimate_key_regions",
+        lambda _features, _config: [],
+    )
+
+    result = LegacyEngine().analyze(wav)
+
+    assert result.key is None
+
+
+
 def test_stored_engine_identity_survives_round_trip_and_correction(monkeypatch):
     """Stored analyses keep their engine; a correction is not a re-analysis."""
     import server.jobs as jobs

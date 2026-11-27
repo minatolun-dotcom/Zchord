@@ -18,8 +18,10 @@ import torch
 
 from server import align
 from server import engine as engine_module
+from server import meter as meter_module
 from server.recognizer import FramePrediction
 from server.schemas import AnalysisResult, ChordSegment
+from server.theory import normalize_symbol
 
 
 def _frame_margins(model, features, mean, std) -> np.ndarray:
@@ -88,6 +90,21 @@ def _btc_segments(
     return segments
 
 
+def _key_from_segments(segments: list[ChordSegment]) -> str | None:
+    """Return a key label from the longest decoded chord segment.
+
+    The BTC engine works on frame symbols rather than chroma regions, so the
+    key evidence is the longest stable segment; silence yields no key.
+    """
+    if not segments:
+        return None
+    longest = max(segments, key=lambda segment: segment.end - segment.start)
+    normalized = normalize_symbol(longest.chord)
+    if normalized in {"N", ""}:
+        return None
+    return normalized
+
+
 class BTCEngine:
     """Offline BTC-SL chord recognition behind the opt-in engine flag."""
 
@@ -115,6 +132,12 @@ class BTCEngine:
 
         beats = align.beat_grid(Path(wav_path))
         segments = _btc_segments(frames, beats, float(frame_duration))
+        key = None
+        try:
+            key = _key_from_segments(segments)
+        except Exception:
+            # An unreadable segment stage never breaks the BTC analysis.
+            key = None
         return AnalysisResult(
             segments=segments,
             instrument=engine_module.INSTRUMENT,
@@ -122,4 +145,6 @@ class BTCEngine:
             bpm=engine_module._bpm_from_beats(beats),
             engine=self.name,
             engine_version=self.engine_version,
+            key=key,
+            meter=meter_module.estimate_meter(beats, segments),
         )

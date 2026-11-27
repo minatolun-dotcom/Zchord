@@ -23,6 +23,18 @@ class ChordSegment(BaseModel):
     bass: str | None = None
 
 
+class MeterInfo(BaseModel):
+    """Detected time signature and bar boundaries; honest, nullable.
+
+    ``signature`` is a ``"n/m"`` label, ``confidence`` is the bounded
+    change-alignment score and ``bar_times`` lists detected bar starts.
+    """
+
+    signature: str
+    confidence: float
+    bar_times: list[float]
+
+
 class SongMeta(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -57,6 +69,10 @@ class AnalysisResult(BaseModel):
     # Per-segment match strengths, aligned with ``segments``. Bounded scores,
     # never probabilities or percentages.
     match_strength: list[float] | None = None
+    # Detected time signature and bar boundaries; None when there is no
+    # evidence (never a fabricated default). Older stored analyses lack it and
+    # still validate.
+    meter: MeterInfo | None = None
 
 
 class SearchResult(BaseModel):

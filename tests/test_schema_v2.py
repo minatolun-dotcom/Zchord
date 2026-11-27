@@ -6,7 +6,7 @@ from pydantic import ValidationError
 import server.config as config
 import server.jobs as jobs
 from server.key import KeyRegion
-from server.schemas import AnalysisResult, ChordSegment
+from server.schemas import AnalysisResult, ChordSegment, MeterInfo
 
 
 def test_old_analysis_json_still_validates():
@@ -18,6 +18,7 @@ def test_old_analysis_json_still_validates():
     assert result.key is None
     assert result.key_regions is None
     assert result.match_strength is None
+    assert result.meter is None
     assert result.segments == []
 
 
@@ -35,7 +36,9 @@ def test_v2_fields_round_trip_through_json():
         key="C",
         key_regions=[region],
         match_strength=[0.6],
+        meter=MeterInfo(signature="4/4", confidence=0.8, bar_times=[0.0, 2.0]),
     )
+    meter = MeterInfo(signature="4/4", confidence=0.8, bar_times=[0.0, 2.0])
 
     restored = AnalysisResult.model_validate_json(result.model_dump_json())
 
@@ -43,6 +46,7 @@ def test_v2_fields_round_trip_through_json():
     assert restored.segments[0].bass == "E"
     assert restored.key_regions == [region]
     assert restored.match_strength == [0.6]
+    assert restored.meter == meter
 
 
 def test_new_fields_still_forbid_unknown_keys():

@@ -12,8 +12,9 @@ import statistics
 from pathlib import Path
 from typing import Callable, Protocol, runtime_checkable
 
-from server import align, recognizer
+from server import align, features, key, meter, recognizer
 from server.schemas import AnalysisResult
+from server.tuning import TuningConfig
 
 # Analysis identity recorded on every stored result.
 INSTRUMENT = "guitar"
@@ -48,6 +49,23 @@ class LegacyEngine:
 
     name = "legacy"
 
+    def _detect_key(self, wav_path: Path) -> str | None:
+        """Return the longest detected key region, or None without evidence.
+
+        Wrapped so a stubbed or unreadable feature stage never breaks the
+        analysis; no key is ever fabricated.
+        """
+        try:
+            feature_set = features.compute_features(Path(wav_path), TuningConfig())
+            regions = key.estimate_key_regions(feature_set, TuningConfig())
+            return (
+                max(regions, key=lambda region: region.end - region.start).key
+                if regions
+                else None
+            )
+        except Exception:
+            return None
+
     def analyze(self, wav_path: Path) -> AnalysisResult:
         # Call through the modules (not copied names) so the existing
         # monkeypatch-based tests that stub these functions keep working.
@@ -60,6 +78,8 @@ class LegacyEngine:
             model=MODEL,
             bpm=_bpm_from_beats(beats),
             engine=self.name,
+            key=self._detect_key(Path(wav_path)),
+            meter=meter.estimate_meter(beats, segments),
         )
 
 
