@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { api } from "../api";
@@ -80,6 +80,7 @@ export default function SongPage() {
   const [mode, setMode] = useState<DisplayMode>("intermediate");
   const [transpose, setTranspose] = useState(0);
   const [capo, setCapo] = useState(0);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
     if (!id) {
@@ -359,11 +360,13 @@ export default function SongPage() {
           )}
         </div>
 
-        <Player songId={id} duration={duration} onTimeChange={setCurrentTime} />
+        <Player songId={id} duration={duration} onTimeChange={setCurrentTime} audioRef={audioRef} />
 
         <section className="chord-rail" aria-label="Chord timeline">
           {displaySegments.length ? (
             <ChordTimeline
+              audioRef={audioRef}
+              songId={id}
               segments={displaySegments}
               currentTime={currentTime}
               activeIndex={activeIndex}

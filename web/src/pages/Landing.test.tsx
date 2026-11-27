@@ -89,6 +89,24 @@ describe("Landing", () => {
     expect(mocks.analyzeYoutube).toHaveBeenCalledWith("https://youtu.be/xyz");
   });
 
+  it("never shows analyzing progress on the homepage", async () => {
+    let resolveAnalysis!: (value: { id: string; status: string }) => void;
+    mocks.analyzeYoutube.mockReturnValue(
+      new Promise((resolve) => { resolveAnalysis = resolve; }),
+    );
+    renderLanding();
+    fireEvent.change(screen.getByPlaceholderText(/search a song or paste/i), {
+      target: { value: "https://youtu.be/pending" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /find on youtube/i }));
+
+    expect(screen.queryByText(/starting analysis/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+    resolveAnalysis({ id: songId, status: "queued" });
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith(`/song/${songId}`));
+  });
+
   it("uploads a chosen audio file and navigates", async () => {
     const { container } = renderLanding();
     const file = new File(["fake audio"], "song.mp3", { type: "audio/mpeg" });

@@ -6,7 +6,7 @@ from pathlib import Path
 
 # ``align`` and ``recognizer`` stay imported here so the existing monkeypatch-
 # based tests can still stub them; the legacy engine calls the same modules.
-from server import align, cache, config, engine, recognizer
+from server import align, cache, config, engine, ingest, recognizer
 from server.schemas import AnalysisResult, ChordSegment, SongMeta, Status
 from server.security import validate_song_id
 from server.tuning import TuningConfig
@@ -106,6 +106,17 @@ def set_progress(song_id: str, progress: float, stage: str) -> None:
     meta.progress = min(1.0, max(0.0, progress))
     meta.progress_stage = stage
     _write(_meta_path(song_id), meta)
+
+
+def start_youtube_job(song_id: str, url: str) -> None:
+    """Fetch audio in the background; the POST returns a queued job immediately."""
+    set_progress(song_id, 0.05, "Getting audio")
+    try:
+        wav_path = ingest.download_youtube(song_id, url)
+    except Exception as exc:
+        fail_job(song_id, _error_text(exc))
+        return
+    start_job(song_id, wav_path, "youtube")
 
 
 def start_job(song_id: str, wav_path: Path, source: str) -> None:

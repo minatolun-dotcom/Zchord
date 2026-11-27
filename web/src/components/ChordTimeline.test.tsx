@@ -1,8 +1,9 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useRef } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChordSegment, DisplaySegment } from "../types";
-import ChordTimeline, { TIMELINE_GAP_PX, beatCells } from "./ChordTimeline";
+import ChordTimeline, { beatCells } from "./ChordTimeline";
 
 const SEGMENT_COUNT = 64; // a three-minute song produces far more than this
 const CHORDS = ["C", "G", "Am", "F"];
@@ -116,6 +117,190 @@ describe("beat labels", () => {
   });
 });
 
+describe("coordinated beat scroll", () => {
+  let frames: FrameRequestCallback[];
+  let cancel: ReturnType<typeof vi.fn>;
+  let widthDescriptor: PropertyDescriptor | undefined;
+  let hiddenDescriptor: PropertyDescriptor | undefined;
+  let hidden = false;
+
+  function AnimatedTimeline({ currentTime = 0 }: { currentTime?: number }) {
+    const audioRef = useRef<HTMLAudioElement | null>(null);
+    return (
+      <div>
+        <audio ref={audioRef} data-testid="audio" />
+        <ChordTimeline
+          audioRef={audioRef}
+          songId="song-a"
+          segments={phraseSegments([
+            ["C", 0], ["G", 0.5], ["Am", 1], ["F", 1.5],
+            ["C", 2], ["G", 2.5], ["Am", 3], ["F", 3.5],
+          ])}
+          currentTime={currentTime}
+          activeIndex={0}
+          bpm={120}
+          editingIndex={null}
+          saving={false}
+          error={null}
+          onEdit={vi.fn()}
+          onCancel={vi.fn()}
+          onChoose={vi.fn()}
+        />
+      </div>
+    );
+  }
+
+  function setupAudio() {
+    return screen.getByTestId("audio") as HTMLAudioElement;
+  }
+
+  beforeEach(() => {
+    frames = [];
+    hidden = false;
+    cancel = vi.fn();
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+    vi.stubGlobal("cancelAnimationFrame", cancel);
+    vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({
+      matches: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    widthDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 220 });
+    hiddenDescriptor = Object.getOwnPropertyDescriptor(document, "hidden");
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    if (widthDescriptor) Object.defineProperty(HTMLElement.prototype, "clientWidth", widthDescriptor);
+    else delete (HTMLElement.prototype as unknown as { clientWidth?: number }).clientWidth;
+    if (hiddenDescriptor) Object.defineProperty(document, "hidden", hiddenDescriptor);
+    else delete (document as unknown as { hidden?: boolean }).hidden;
+  });
+
+  function transform(container: HTMLElement): string {
+    return container.querySelector<HTMLElement>(".timeline-track")!.style.transform;
+  }
+
+  it("has no playhead, yellow boundary or independently moving highlight overlays", () => {
+    const { container } = render(<AnimatedTimeline />);
+    expect(container.querySelector(".playhead")).toBeNull();
+    expect(container.querySelector(".bar-line")).toBeNull();
+    expect(container.querySelector(".beat-highlight")).toBeNull();
+    expect(container.querySelector(".timeline-track")).not.toBeNull();
+  });
+
+  it("derives continuous scroll from the audio clock via one animation loop", () => {
+    const { container } = render(<AnimatedTimeline />);
+    const audio = setupAudio();
+    const track = container.querySelector<HTMLElement>(".timeline-track")!;
+    // Symmetric padding lets the first beat sit in the centre of the viewport.
+    expect(px(track.style.paddingLeft)).toBeGreaterThan(0);
+
+    act(() => { fireEvent.play(audio); });
+    expect(frames).toHaveLength(1);
+
+    act(() => { audio.currentTime = 1.25; frames[frames.length - 1]?.(1000); });
+    const first = transform(container);
+    // 1.25 s at 120 BPM = 2.5 beats; continuous position, not a beat jump.
+    expect(first).toBe("translate3d(-145px,0,0)");
+
+    // A fraction of a beat later the track has moved a fraction of a cell —
+    // no waiting for a beat boundary and no CSS transition restart.
+    act(() => { audio.currentTime = 1.75; frames[frames.length - 1]?.(1016); });
+    expect(transform(container)).not.toBe(first);
+    // Exactly one successor per frame: a single loop, never a second one.
+    expect(frames).toHaveLength(3);
+  });
+
+  it("keeps a single loop when play fires repeatedly", () => {
+    render(<AnimatedTimeline />);
+    const audio = setupAudio();
+    act(() => { fireEvent.play(audio); });
+    act(() => { fireEvent.play(audio); });
+    act(() => { fireEvent.play(audio); });
+    expect(frames).toHaveLength(1);
+  });
+
+  it("pauses immediately and resumes from the exact audio position", () => {
+    const { container } = render(<AnimatedTimeline />);
+    const audio = setupAudio();
+
+    act(() => { fireEvent.play(audio); });
+    act(() => { audio.currentTime = 1.25; frames[frames.length - 1]?.(1000); });
+    const pausedAt = transform(container);
+
+    act(() => { fireEvent.pause(audio); });
+    expect(cancel).toHaveBeenCalled();
+    const count = frames.length;
+    act(() => { frames[count - 1]?.(1200); });
+    expect(frames).toHaveLength(count);
+    expect(transform(container)).toBe(pausedAt);
+
+    act(() => { audio.currentTime = 1.5; fireEvent.play(audio); });
+    act(() => { frames[frames.length - 1]?.(1300); });
+    expect(transform(container)).not.toBe(pausedAt);
+    expect(frames).toHaveLength(count + 2);
+  });
+
+  it("repositions on seek without scrolling through the song", () => {
+    const { container } = render(<AnimatedTimeline />);
+    const audio = setupAudio();
+    act(() => { fireEvent.play(audio); });
+    const count = frames.length;
+
+    act(() => { audio.currentTime = 8; fireEvent.seeked(audio); });
+    expect(transform(container)).not.toBe("translate3d(0px,0,0)");
+    expect(frames).toHaveLength(count);
+  });
+
+  it("stops on song completion", () => {
+    render(<AnimatedTimeline />);
+    const audio = setupAudio();
+    act(() => { fireEvent.play(audio); });
+    expect(frames).toHaveLength(1);
+    act(() => { fireEvent.ended(audio); });
+    expect(cancel).toHaveBeenCalled();
+    expect(frames).toHaveLength(1);
+  });
+
+  it("throttles in a background tab and resumes from the audio clock when visible", () => {
+    const { container } = render(<AnimatedTimeline />);
+    const audio = setupAudio();
+    act(() => { fireEvent.play(audio); });
+    expect(frames).toHaveLength(1);
+
+    hidden = true;
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    const count = frames.length;
+    act(() => { frames[count - 1]?.(1400); });
+    expect(frames).toHaveLength(count);
+
+    hidden = false;
+    act(() => { audio.currentTime = 3.5; document.dispatchEvent(new Event("visibilitychange")); });
+    expect(frames).toHaveLength(count + 1);
+    act(() => { frames[frames.length - 1]?.(1500); });
+    expect(transform(container)).not.toBe("translate3d(0px,0,0)");
+  });
+
+  it("does not run a continuous loop when reduced motion is requested", () => {
+    vi.mocked(window.matchMedia).mockReturnValue({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    } as unknown as MediaQueryList);
+    const { container } = render(<AnimatedTimeline />);
+    const audio = setupAudio();
+    act(() => { fireEvent.play(audio); });
+    expect(frames).toHaveLength(0);
+    expect(transform(container)).toContain("translate3d(");
+  });
+});
+
 afterEach(() => cleanup());
 
 describe("ChordTimeline", () => {
@@ -132,28 +317,8 @@ describe("ChordTimeline", () => {
     expect(blocks[10]).toHaveClass("is-active");
     expect(blocks[10]).toHaveAttribute("aria-current", "true");
     expect(container.querySelector(".timeline")).toHaveAttribute("tabindex", "0");
-
-    const playhead = container.querySelector<HTMLElement>(".playhead");
-    expect(playhead).not.toBeNull();
-    const expectedLeft =
-      widths
-        .slice(0, 10)
-        .reduce((sum, width) => sum + width + TIMELINE_GAP_PX, 0) +
-      0.5 * widths[10];
-    expect(px(playhead!.style.left)).toBeCloseTo(expectedLeft, 5);
-  });
-
-  it("places the playhead at the far edge once the last chord has ended", () => {
-    const { container } = renderTimeline(64, SEGMENT_COUNT - 1);
-    const widths = screen
-      .getAllByRole("button", { name: /^Change chord/ })
-      .map((block) => px(block.style.width));
-    const expectedLeft =
-      widths.reduce((sum, width) => sum + width + TIMELINE_GAP_PX, 0) -
-      TIMELINE_GAP_PX;
-    const playhead = container.querySelector<HTMLElement>(".playhead");
-    expect(playhead).not.toBeNull();
-    expect(px(playhead!.style.left)).toBeCloseTo(expectedLeft, 5);
+    expect(container.querySelector(".playhead")).toBeNull();
+    expect(container.querySelector(".timeline-track")).not.toBeNull();
   });
 
   it("renders one cell per beat and blanks continuation beats", () => {
@@ -180,16 +345,14 @@ describe("ChordTimeline", () => {
     expect(cells[1].textContent).toBe("");
   });
 
-  it("draws bar separators from the song tempo", () => {
+  it("marks bar starts without drawing vertical separator lines", () => {
     const { container } = renderTimeline(3, 3, 120);
-    const lines = container.querySelectorAll(".bar-line");
-    // Four beats per bar at 120 BPM = one bar every two seconds.
-    expect(lines.length).toBeGreaterThanOrEqual(4);
-    const positions = Array.from(lines).map((line) => px((line as HTMLElement).style.left));
-    expect(positions[0]).toBeGreaterThan(0);
+    expect(container.querySelectorAll(".bar-line")).toHaveLength(0);
+    // Four beats per bar at 120 BPM; bar starts are a subtle tint, not a line.
+    expect(container.querySelectorAll(".beat-cell.is-bar-start").length).toBeGreaterThan(3);
   });
 
-  it("glides the active highlight between beats instead of jumping", () => {
+  it("highlights the active cell with a background class, not a moving overlay", () => {
     const props = {
       segments: [
         { start: 0, end: 2, chord: "C", confidence: 0.9 },
@@ -204,14 +367,13 @@ describe("ChordTimeline", () => {
       onCancel: vi.fn(),
       onChoose: vi.fn(),
     };
-    const { container, rerender } = render(
-      <ChordTimeline {...props} currentTime={0} />,
-    );
-    const highlight = container.querySelector<HTMLElement>(".beat-highlight");
-    expect(highlight).not.toBeNull();
-    expect(highlight!.style.transform).toContain("0px");
+    const { container, rerender } = render(<ChordTimeline {...props} currentTime={0} />);
+    expect(container.querySelector(".beat-highlight")).toBeNull();
+    const cells = container.querySelectorAll(".beat-cell");
+    expect(cells[0]).toHaveClass("is-active");
 
     rerender(<ChordTimeline {...props} currentTime={1.25} />);
-    expect(highlight!.style.transform).toContain("116px");
+    expect(container.querySelectorAll(".beat-cell")[2]).toHaveClass("is-active");
+    expect(cells[0]).not.toHaveClass("is-active");
   });
 });

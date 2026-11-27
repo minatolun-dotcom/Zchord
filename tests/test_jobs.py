@@ -51,6 +51,30 @@ def test_start_job_reports_progress_and_stage(data_dir, tmp_path, monkeypatch):
     assert final.progress_stage == "Ready"
 
 
+def test_start_youtube_job_downloads_in_background(data_dir, tmp_path, monkeypatch):
+    song_id = "d" * 32
+    wav = tmp_path / "audio.wav"
+    wav.write_bytes(b"WAV")
+    jobs.create_job(song_id, "Song", "youtube")
+    monkeypatch.setattr(cache, "CACHE_DIR", tmp_path / "cache")
+    monkeypatch.setattr(jobs.ingest, "download_youtube", lambda sid, url: wav)
+    analysed: list[Path] = []
+
+    class StubEngine:
+        name = "stub"
+
+        def analyze(self, path):
+            analysed.append(path)
+            return jobs.AnalysisResult(segments=[], instrument="guitar", model="stub")
+
+    monkeypatch.setattr(jobs.engine, "get_engine", lambda: StubEngine())
+
+    jobs.start_youtube_job(song_id, "https://youtu.be/abc")
+
+    assert analysed == [wav]
+    assert jobs.get_song(song_id).status == Status.READY
+
+
 def test_start_job_stores_bpm_from_beat_grid(data_dir, tmp_path, monkeypatch):
     song_id = "b" * 32
     wav = tmp_path / "audio.wav"

@@ -684,16 +684,20 @@ button:disabled {
 
 .timeline {
   position: relative;
-  display: flex;
-  gap: 2px; /* keep in sync with TIMELINE_GAP_PX in ChordTimeline.tsx */
   min-height: 96px;
   padding: 2px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: thin;
-  scrollbar-color: var(--line) transparent;
+  overflow: hidden;
   border-radius: var(--radius-md);
   background: var(--paper-sunken);
+}
+
+.timeline-track {
+  display: flex;
+  align-items: stretch;
+  gap: 2px; /* keep in sync with TIMELINE_GAP_PX in ChordTimeline.tsx */
+  width: max-content;
+  height: 100%;
+  will-change: transform;
 }
 
 .timeline:focus-visible {
@@ -729,18 +733,6 @@ button:disabled {
 .chord-block.is-editing {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
-}
-
-.playhead {
-  position: absolute;
-  z-index: 1;
-  top: -6px;
-  bottom: -6px;
-  width: 2px;
-  border-radius: 1px;
-  background: var(--accent);
-  pointer-events: none;
-  transition: left 120ms var(--ease-out);
 }
 
 .chord-picker {
@@ -1313,12 +1305,7 @@ body {
 }
 
 .chord-block.is-active {
-  box-shadow: 0 0 20px -8px var(--accent);
-  transform: translateY(-2px);
-}
-
-.playhead {
-  box-shadow: 0 0 14px var(--accent);
+  background: var(--accent-soft);
 }
 
 .diagram-strip {
@@ -1667,17 +1654,6 @@ body {
   text-align: center;
 }
 
-.bar-line {
-  position: absolute;
-  z-index: 0;
-  top: 0;
-  bottom: 0;
-  width: 1px;
-  background: var(--accent);
-  opacity: 0.32;
-  pointer-events: none;
-}
-
 .fretboard,
 .diagram-card .fretboard {
   max-width: 180px;
@@ -1823,28 +1799,14 @@ body {
   transition: color 150ms var(--ease-out);
 }
 
-.beat-highlight {
-  position: absolute;
-  z-index: 0;
-  top: 2px;
-  bottom: 2px;
-  left: 2px;
-  border-radius: var(--radius-sm);
-  background: var(--accent);
-  transition: transform 160ms linear;
-  pointer-events: none;
-}
-
-.beat-cell.is-bar-start {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-}
-
 .beat-cell:hover {
-  background: var(--accent-soft);
+  background: var(--paper-raised);
 }
 
 .beat-cell.is-active {
-  color: var(--on-accent);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--ink);
 }
 
 .chord-trio {

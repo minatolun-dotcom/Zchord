@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { RefObject } from "react";
 
 export function formatTime(seconds: number): string {
   const whole = Math.max(0, Math.floor(seconds));
@@ -26,10 +27,13 @@ interface PlayerProps {
   songId: string;
   duration: number | null;
   onTimeChange: (time: number) => void;
+  /** Shared with the timeline so its animation can read the real audio clock. */
+  audioRef?: RefObject<HTMLAudioElement | null>;
 }
 
-export default function Player({ songId, duration, onTimeChange }: PlayerProps) {
-  const audioRef = useRef<HTMLAudioElement>(null);
+export default function Player({ songId, duration, onTimeChange, audioRef: sharedRef }: PlayerProps) {
+  const internalRef = useRef<HTMLAudioElement | null>(null);
+  const audioRef = sharedRef ?? internalRef;
   const [playing, setPlaying] = useState(false);
   const [speedIndex, setSpeedIndex] = useState(1);
   const [looping, setLooping] = useState(false);

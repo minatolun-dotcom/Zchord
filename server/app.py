@@ -145,11 +145,9 @@ def analyze_youtube(
     song_id = _song_id(payload.song_id)
     target_url = _validated_url(payload.url)
     meta = jobs.create_job(song_id, payload.title or "YouTube audio", "youtube")
-    try:
-        wav_path = ingest.download_youtube(song_id, target_url)
-    except Exception as exc:
-        return _fail_ingest(song_id, exc)
-    background_tasks.add_task(jobs.start_job, song_id, wav_path, "youtube")
+    # Downloading can take seconds; the client navigates to the song page as
+    # soon as the job exists, so the homepage never shows an analyzing state.
+    background_tasks.add_task(jobs.start_youtube_job, song_id, target_url)
     return meta
 
 

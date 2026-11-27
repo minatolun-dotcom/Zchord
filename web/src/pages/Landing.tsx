@@ -2,7 +2,6 @@ import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
-import AnalysisProgress from "../components/AnalysisProgress";
 import AudioDropzone from "../components/AudioDropzone";
 import YouTubePicker from "../components/YouTubePicker";
 import type { SearchResult, SongMeta } from "../types";
@@ -119,7 +118,6 @@ export default function Landing() {
             )}
           </div>
 
-          {pending && <AnalysisProgress progress={0} stage="Starting analysis" />}
           {error && <p className="error-note" role="alert">{error}</p>}
           <p className="rights-notice rights-notice--small">
             Only analyze audio you have the rights to use.

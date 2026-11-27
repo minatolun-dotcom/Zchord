@@ -72,10 +72,15 @@ def test_upload_rejects_traversal_id(client):
 
 def test_failed_youtube_job_has_explicit_error(client, monkeypatch):
     monkeypatch.setattr(ingest, "download_youtube", lambda *a: (_ for _ in ()).throw(ingest.IngestError("nope")))
-    r = client.post("/api/songs/youtube", json={"url": "https://www.youtube.com/watch?v=x", "song_id": "b" * 32})
+    song_id = "b" * 32
+    r = client.post("/api/songs/youtube", json={"url": "https://www.youtube.com/watch?v=x", "song_id": song_id})
     assert r.status_code == 200
-    assert r.json()["status"] == "failed"
-    assert r.json()["error"]
+    # The job is returned before the background download, so the client can
+    # navigate straight to the analyzing page. Polling reveals the failure.
+    assert r.json()["status"] == "queued"
+    detail = client.get("/api/songs/" + song_id).json()
+    assert detail["status"] == "failed"
+    assert detail["meta"]["error"]
 
 
 def test_get_song_returns_polled_status(client, monkeypatch, tmp_path):
