@@ -19,7 +19,7 @@ import torch
 from server import align
 from server import engine as engine_module
 from server.recognizer import FramePrediction
-from server.schemas import AnalysisResult
+from server.schemas import AnalysisResult, ChordSegment
 
 
 def _frame_margins(model, features, mean, std) -> np.ndarray:
@@ -38,6 +38,54 @@ def _frame_margins(model, features, mean, std) -> np.ndarray:
         top_two = torch.topk(probabilities, 2, dim=-1).values
         margins = top_two[..., 0] - top_two[..., 1]
     return np.clip(margins.detach().cpu().numpy(), 0.0, 1.0).reshape(-1)
+
+
+def _btc_segments(
+    frames: list[FramePrediction],
+    beats: list[float],
+    frame_duration: float,
+) -> list[ChordSegment]:
+    """Group BTC frame predictions and snap boundaries with the BTC frame grid.
+
+    Same grouping / beat-snap / min-duration semantics as
+    ``server.align.snap_segments``, but every boundary arithmetic uses the
+    engine's own frame duration instead of the recognizer's legacy hop-derived
+    ``FRAME_DURATION_S`` so BTC segment times stay on the BTC frame grid.
+    """
+    if not frames:
+        return []
+
+    groups: list[list[FramePrediction]] = []
+    for frame in frames:
+        if groups and groups[-1][0].symbol == frame.symbol:
+            groups[-1].append(frame)
+        else:
+            groups.append([frame])
+
+    boundaries = [group[0].time for group in groups]
+    boundaries.append(groups[-1][-1].time + frame_duration)
+    snapped = [align._snap_time(time, beats) for time in boundaries]
+    # The final boundary must stay past the last chord's snapped start.
+    snapped[-1] = max(snapped[-1], snapped[-2] + frame_duration)
+
+    segments: list[ChordSegment] = []
+    for index, group in enumerate(groups):
+        start, end = snapped[index], snapped[index + 1]
+        if end - start < frame_duration - 1e-9:  # epsilon for float round-off
+            continue
+        if segments:
+            start = max(start, segments[-1].end)
+            end = max(end, start + frame_duration)
+        confidence = sum(frame.confidence for frame in group) / len(group)
+        segments.append(
+            ChordSegment(
+                start=start,
+                end=end,
+                chord=group[0].symbol,
+                confidence=confidence,
+            )
+        )
+    return segments
 
 
 class BTCEngine:
@@ -66,7 +114,7 @@ class BTCEngine:
                 )
 
         beats = align.beat_grid(Path(wav_path))
-        segments = align.snap_segments(frames, beats)
+        segments = _btc_segments(frames, beats, float(frame_duration))
         return AnalysisResult(
             segments=segments,
             instrument=engine_module.INSTRUMENT,

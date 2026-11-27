@@ -53,5 +53,8 @@ def test_btc_engine_maps_frames_to_segments(monkeypatch, tmp_path):
     assert len(result.segments) == 1
     segment = result.segments[0]
     assert segment.chord == "C"
+    # The segment must end on the BTC frame grid: one segment over 12 frames.
+    assert segment.start == pytest.approx(0.0)
+    assert segment.end == pytest.approx(12 * FRAME_DURATION_S)
     assert 0.0 <= segment.start < segment.end
     assert 0.0 <= segment.confidence <= 1.0
