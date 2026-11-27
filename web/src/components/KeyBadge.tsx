@@ -5,7 +5,9 @@ import { METER_CONFIDENCE_THRESHOLD } from "../romanNumerals";
 export default function KeyBadge({ keyName, meter }: { keyName?: string | null; meter?: MeterInfo | null }) {
   const value = keyName?.trim() ? keyName : "—";
   const signature =
-    meter && meter.confidence >= METER_CONFIDENCE_THRESHOLD ? meter.signature.trim() || null : null;
+    meter && meter.confidence >= METER_CONFIDENCE_THRESHOLD
+      ? (meter?.signature?.trim() ?? null)
+      : null;
   return (
     <span
       className="key-badge"

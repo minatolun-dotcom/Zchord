@@ -302,8 +302,10 @@ def promotion_gate(results: dict[str, dict]) -> bool:
 
     The gate requires ``raw_vocabulary_accuracy >= legacy + 0.02`` and
     ``transition_recall >= legacy - 0.01``. Both flat metric dictionaries and
-    the ``run_comparison()`` result shape (metrics under ``modes``) are accepted.
-    Missing, blocked or non-numeric metrics are never treated as zero or as a
+    the ``run_comparison()`` result shape (metrics under ``modes.intermediate``)
+    are accepted; the intermediate view is required, and malformed mode data is
+    ignored rather than assumed. Missing, blocked or non-numeric metrics are
+    never treated as zero or as a
     promotion. Comparisons use ``Decimal(str(value))`` so two-decimal boundaries
     are classified by their written values, not binary float drift.
     """
@@ -312,9 +314,13 @@ def promotion_gate(results: dict[str, dict]) -> bool:
         value = entry.get(name)
         if value is None and isinstance(entry.get("modes"), dict):
             modes = entry["modes"]
-            primary = "intermediate" if "intermediate" in modes else next(iter(modes), None)
-            if primary is not None and isinstance(modes[primary], dict):
-                value = modes[primary].get("metrics", {}).get(name)
+            # The gate is defined on the required "intermediate" view; a
+            # different (or missing) mode is never silently treated as it.
+            primary_entry = modes.get("intermediate")
+            if isinstance(primary_entry, dict):
+                mode_metrics = primary_entry.get("metrics")
+                if isinstance(mode_metrics, dict):
+                    value = mode_metrics.get(name)
         if isinstance(value, (int, float)) and not isinstance(value, bool):
             number = Decimal(str(value))
             return number if number.is_finite() else None

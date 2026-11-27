@@ -56,6 +56,29 @@ describe("beatCells", () => {
     expect(cells[4].beat).toBe(4);
     expect(cells[1].segmentIndex).toBe(0);
   });
+
+  it("keeps bar tints through bar 16 when the BPM is rounded to 121.3", () => {
+    // The server stores bar starts on the real 0.4946 s beat grid; the UI
+    // rebuilds cells from 60 / 121.3, which drifts by ~0.0006 s by bar 16.
+    const trueBeatSeconds = 0.4946;
+    const barTimes = Array.from({ length: 17 }, (_, bar) => bar * 4 * trueBeatSeconds);
+    const segments: ChordSegment[] = barTimes.map((start, bar) => ({
+      start,
+      end: start + 4 * trueBeatSeconds,
+      chord: bar % 2 === 0 ? "C" : "G",
+      confidence: 0.9,
+    }));
+
+    const cells = beatCells(segments, 121.3, {
+      signature: "4/4",
+      confidence: 0.8,
+      bar_times: barTimes,
+    });
+
+    expect(cells.filter((cell) => cell.isBarStart).map((cell) => cell.beat)).toEqual(
+      barTimes.map((_, bar) => bar * 4),
+    );
+  });
 });
 
 function phraseSegments(values: Array<[string, number, boolean?]>): DisplaySegment[] {

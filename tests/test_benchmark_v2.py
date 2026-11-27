@@ -598,6 +598,24 @@ def test_promotion_gate_reads_run_comparison_metric_shape():
     assert benchmark_v2.promotion_gate(results) is True
 
 
+def test_promotion_gate_requires_well_formed_intermediate_metrics():
+    """Malformed mode data and a non-required mode must not promote anything."""
+    legacy = {
+        "modes": {
+            "intermediate": {
+                "metrics": {"raw_vocabulary_accuracy": 0.70, "transition_recall": 0.80}
+            }
+        }
+    }
+    strong = {"raw_vocabulary_accuracy": 0.73, "transition_recall": 0.795}
+
+    malformed = {"legacy": legacy, "btc": {"modes": {"intermediate": {"metrics": ["oops"]}}}}
+    wrong_mode = {"legacy": legacy, "btc": {"modes": {"beginner": {"metrics": strong}}}}
+
+    assert benchmark_v2.promotion_gate(malformed) is False
+    assert benchmark_v2.promotion_gate(wrong_mode) is False
+
+
 def test_blocked_report_records_gate_and_guitarset_only_scope(
     tmp_path: Path, stub_engines: None
 ):

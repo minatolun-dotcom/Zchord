@@ -25,6 +25,18 @@ from server.recognizer import FramePrediction
 from server.schemas import AnalysisResult, ChordSegment
 from server.tuning import TuningConfig
 
+# The ChordMini reference inference settings pinned for the BTC engine: 50%
+# window overlap with vote accumulation, Gaussian temporal smoothing of logits
+# and a 9-frame majority filter over the final per-frame predictions.
+BTC_REFERENCE_PREDICTION_OPTIONS: dict[str, bool | float | int] = {
+    "use_overlap": True,
+    "overlap_ratio": 0.5,
+    "smooth_logits": True,
+    "use_gaussian": True,
+    "smooth_predictions": True,
+    "kernel_size": 9,
+}
+
 
 def _frame_margins(model, features, mean, std) -> np.ndarray:
     """Return the per-frame vote margin between the top-1 and top-2 classes.
@@ -103,7 +115,9 @@ class BTCEngine:
 
         model, mean, std = btc_inference.load_btc_model()
         btc_features, frame_duration = btc_inference.compute_btc_features(Path(wav_path))
-        predictions = btc_inference.predict_sliding_windows(model, btc_features, mean, std)
+        predictions = btc_inference.predict_sliding_windows(
+            model, btc_features, mean, std, **BTC_REFERENCE_PREDICTION_OPTIONS
+        )
 
         frames: list[FramePrediction] = []
         if predictions is not None and len(predictions) > 0:

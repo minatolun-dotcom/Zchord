@@ -336,6 +336,28 @@ describe("SongPage", () => {
     expect(screen.queryByRole("button", { name: "Change chord I at 0:00" })).not.toBeInTheDocument();
   });
 
+  it("keeps Roman numerals on the stored chords after transpose and capo", async () => {
+    mocks.getSong.mockResolvedValue({
+      ...song("ready"),
+      analysis: { ...song("ready").analysis!, key: "C" },
+    });
+
+    renderSong();
+    await screen.findByRole("button", { name: "Change chord C at 0:00" });
+    fireEvent.click(screen.getByRole("button", { name: /transpose up/i }));
+    fireEvent.click(screen.getByRole("button", { name: /capo up/i }));
+    expect(await screen.findByRole("button", { name: "Change chord D at 0:00" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /roman/i }));
+
+    // The sounding symbol moved C -> D, but the degree still names stored C.
+    expect(document.querySelector(".stage-caption")).toHaveTextContent("I");
+    fireEvent.click(screen.getByRole("tab", { name: "Grid" }));
+    const grid = screen.getByRole("group", { name: /chord grid/i });
+    expect(grid).toHaveTextContent("I");
+    expect(grid).toHaveTextContent("V");
+  });
+
   it("writes the underlying chord symbol when a Roman-view edit is saved", async () => {
     mocks.getSong.mockResolvedValue({
       ...song("ready"),

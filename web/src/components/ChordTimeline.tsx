@@ -15,7 +15,8 @@ export const TIMELINE_GAP_PX = 2;
 export const BEAT_CELL_WIDTH_PX = 56;
 const MONO_CHAR_WIDTH_PX = 8.2;
 const BLOCK_PADDING_PX = 16;
-const BAR_TIME_TOLERANCE_SECONDS = 1e-6;
+/** A quarter beat absorbs rounded-BPM drift without tinting a neighbouring beat. */
+const BAR_TIME_TOLERANCE_BEATS = 0.25;
 
 export interface BeatCell {
   beat: number;
@@ -35,6 +36,7 @@ export function beatCells(
 ): BeatCell[] {
   if (!bpm || bpm <= 0 || segments.length === 0) return [];
   const beatSeconds = 60 / bpm;
+  const barTimeTolerance = beatSeconds * BAR_TIME_TOLERANCE_BEATS;
   const lastEnd = segments[segments.length - 1].end;
   const total = Math.max(1, Math.ceil(lastEnd / beatSeconds));
   const barTimes =
@@ -71,7 +73,7 @@ export function beatCells(
     const showChord = hasPhraseFlags
       ? startingIndex === segmentIndex
       : identity !== previousIdentity;
-    const isBarStart = barTimes.some((barTime) => Math.abs(barTime - time) < BAR_TIME_TOLERANCE_SECONDS);
+    const isBarStart = barTimes.some((barTime) => Math.abs(barTime - time) <= barTimeTolerance);
     previousIdentity = identity;
     return { beat, time, segmentIndex, chord: segment.chord, showChord, isBarStart };
   });

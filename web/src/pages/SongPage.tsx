@@ -188,6 +188,10 @@ export default function SongPage() {
 
   // Roman numerals label views only; the timeline keeps editable chord symbols.
   const detectedKey = song?.analysis?.key ?? null;
+  // Transpose/capo change the displayed symbol but not the detected key, so
+  // undo that offset before naming the degree of the stored chord.
+  const romanLabel = (displayedChord: string): string =>
+    romanFor(transposeChord(displayedChord, -(transpose + capo)), detectedKey);
 
   if (missing) {
     return (
@@ -343,7 +347,7 @@ export default function SongPage() {
               <Waveform songId={id} duration={duration} currentTime={currentTime} />
               <div className="stage-caption mono">
                 <span>{formatTime(currentTime)}</span>
-                <span>{displayChord === "N" ? "no chord" : romanNumerals ? romanFor(displayChord, detectedKey) : displayChord}</span>
+                <span>{displayChord === "N" ? "no chord" : romanNumerals ? romanLabel(displayChord) : displayChord}</span>
               </div>
             </>
           )}
@@ -356,7 +360,7 @@ export default function SongPage() {
                   className={`grid-cell${index === activeIndex ? " is-active" : ""}`}
                   onClick={() => setEditingIndex(index)}
                 >
-                  <strong>{romanNumerals ? romanFor(segment.chord, detectedKey) : segment.chord}</strong>
+                  <strong>{romanNumerals ? romanLabel(segment.chord) : segment.chord}</strong>
                 </button>
               ))}
             </div>
@@ -365,7 +369,7 @@ export default function SongPage() {
             <div className="chord-trio">
               {trio.map((chord, index) => (
                 <div className={`trio-slot${index === 1 ? " is-active" : ""}`} key={`${chord}-${index}`}>
-                  <span className="diagram-label mono">{romanNumerals ? romanFor(chord, detectedKey) : chord}</span>
+                  <span className="diagram-label mono">{romanNumerals ? romanLabel(chord) : chord}</span>
                   {chord === "—" || chord === "N" ? (
                     <span className="trio-empty">—</span>
                   ) : (
