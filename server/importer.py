@@ -30,6 +30,9 @@ DEFAULT_LICENSE = "unspecified"
 LABEL_SEPARATOR = " | "
 
 _NOTE_RE = re.compile(r"[A-Ga-g][#b]?")
+_ROOT_RE = re.compile(r"^([A-Ga-g][#b]?)")
+_DEGREE_RE = re.compile(r"^\*?([b#]?)(\d+)$")
+_DEGREES = {1: 0, 2: 2, 3: 4, 4: 5, 5: 7, 6: 9, 7: 11, 9: 14, 11: 17, 13: 21}
 
 _START_KEYS = ("start", "time", "onset", "begin")
 _END_KEYS = ("end", "offset", "stop", "finish")
@@ -74,9 +77,10 @@ class AnnotationRecord(BaseModel):
 def normalize_harte(label: str) -> str:
     """Return a canonical, app-compatible symbol for a Harte-style label.
 
-    The slash bass is preserved verbatim (a scale degree such as ``7`` stays
-    ``7``, a note name is spelled canonically).  Unsupported extensions fold to
-    the nearest supported quality; the untouched label remains available in
+    A scale-degree bass (``/1``, ``/b3``, ...) is converted to its note name so
+    it can be compared with predicted slash chords; a root-position ``/1`` is
+    dropped.  A note-name bass is spelled canonically.  Unsupported extensions
+    fold to the nearest supported quality; the untouched label remains in
     :attr:`AnnotationRecord.original_label`.
     """
     text = _as_str(label).strip().replace("♯", "#").replace("♭", "b")
@@ -89,7 +93,19 @@ def normalize_harte(label: str) -> str:
     bass_text = bass.strip()
     if _NOTE_RE.fullmatch(bass_text):
         spelling = bass_text[0].upper() + bass_text[1:]
-        bass_text = PITCH_NAMES[ROOT_PITCH[spelling]]
+        return f"{base}/{PITCH_NAMES[ROOT_PITCH[spelling]]}"
+    degree = _DEGREE_RE.fullmatch(bass_text)
+    if degree:
+        accidental, digits = degree.groups()
+        interval = _DEGREES.get(int(digits))
+        if interval is not None:
+            interval += -1 if accidental == "b" else (1 if accidental == "#" else 0)
+            root = _ROOT_RE.match(base)
+            if root:
+                root_pitch = ROOT_PITCH[root.group(1)]
+                if interval % 12 == 0:
+                    return base  # root position: no slash bass needed
+                return f"{base}/{PITCH_NAMES[(root_pitch + interval) % 12]}"
     return f"{base}/{bass_text}"
 
 

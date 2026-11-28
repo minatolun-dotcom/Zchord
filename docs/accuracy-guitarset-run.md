@@ -17,24 +17,23 @@ BTC used `ZCHORD_BTC_CHECKPOINT=/tmp/opencode/ChordMiniModel/checkpoints/btc_mod
 | transition_recall | 0.8000 | 0.9333 | 0.6667 |
 | false_changes_per_minute | 23.92 | 57.76 | 6.75 |
 | timestamp_median_ms | 225.7 | 144.7 | 296.8 |
-| raw_vocabulary_accuracy | 0.0000 | 0.0000 | 0.0000 |
+| raw_vocabulary_accuracy | 0.0431 | 0.0000 | 0.1097 |
 
 ## Promotion gate
 
-**NOT PROMOTED.** BTC does not beat legacy by ≥2 pp on
-`raw_vocabulary_accuracy` (both headline values are 0), and its
-`transition_recall` (0.667) is below legacy's (0.800). `legacy` remains the
-default engine; BTC stays opt-in via `REA_CHORD_ENGINE=btc`.
+**NOT PROMOTED.** BTC's `raw_vocabulary_accuracy` gain (0.110 vs 0.043) is
+above 2 pp, but its `transition_recall` (0.667) is below legacy's (0.800),
+so the second condition fails. `legacy` remains the default engine; BTC stays
+opt-in via `REA_CHORD_ENGINE=btc`.
 
-## Important caveat about the raw vocabulary number
+## Annotation normalisation
 
-`raw_vocabulary_accuracy = 0` for all three engines is **not** a real 0%
-recognition score. Half of GuitarSet's annotators use extended Harte labels
-such as `D#:sus2(7)/1`; our importer preserves the numeric bass degree (`/1`)
-verbatim while our predictions have no degree-bass symbols, so those
-annotations can never match exactly. The folded metrics above are comparable;
-the raw vocabulary figure needs an annotation-normalisation fix before it can
-be trusted. Per-metric statuses are `BLOCKED` where any annotator lacks
+Half of GuitarSet's annotators use extended Harte labels such as
+`D#:sus2(7)/1`. The importer now converts numeric bass degrees to note names
+and drops root-position `/1`, so raw vocabulary accuracy is meaningful again:
+legacy 0.043, BTC 0.110, nnls_v2 0.000. nnls_v2 emits rich vocabulary that
+rarely matches these annotations exactly; its folded metrics are the fair
+comparison. Per-metric statuses remain `BLOCKED` where any annotator lacks
 ground truth, as designed.
 
 The full per-annotator report is `docs/accuracy-v2.md`.

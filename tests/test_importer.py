@@ -56,8 +56,8 @@ def test_import_preserves_four_annotators(jams_path):
     assert all(record.original_label for record in records)
 
 
-def test_normalize_harte_keeps_bass():
-    assert normalize_harte("C:maj/7") in {"C/7", "C:(1,3,5)/7"}
+def test_normalize_harte_keeps_note_name_bass():
+    assert normalize_harte("C:maj/7") == "C/B"
 
 
 def test_jams_preserves_originals_metadata_and_confidence(jams_path):
@@ -70,7 +70,7 @@ def test_jams_preserves_originals_metadata_and_confidence(jams_path):
     assert first.track_id == "four"
     assert first.annotator_id == "A1"
     assert first.original_label == "C:maj | G:maj/1"
-    assert first.normalized == "C | G/1"
+    assert first.normalized == "C | G"
     assert first.license == "CC BY-NC-SA 4.0"
     assert first.metadata["title"] == "Four annotators"
     assert first.metadata["artist"] == "Test Artist"
@@ -81,7 +81,7 @@ def test_jams_preserves_originals_metadata_and_confidence(jams_path):
     assert first.metadata["sandbox.reported_difficulty"] == "1"
     assert [(s.start, s.end, s.chord, s.confidence) for s in first.segments] == [
         (0.0, 2.0, "C", 0.75),
-        (2.0, 4.0, "G/1", 0.75),
+        (2.0, 4.0, "G", 0.75),
     ]
 
 
@@ -312,7 +312,11 @@ def test_malformed_lab_line_is_reported(tmp_path):
         ("Db:min7", "C#m7"),
         ("F#:sus4", "F#sus4"),
         ("C:maj/E", "C/E"),
-        ("C:min/b3", "Cm/b3"),
+        ("C:min/b3", "Cm/D#"),
+        ("C:maj/1", "C"),
+        ("C:maj/5", "C/G"),
+        ("C:min/b7", "Cm/A#"),
+        ("F#:min7/b7", "F#m7/E"),
         ("N", "N"),
         ("NC", "N"),
     ],
