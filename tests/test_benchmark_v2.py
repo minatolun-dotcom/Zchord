@@ -494,9 +494,11 @@ def test_comparison_factories_include_btc_with_stub_checkpoint(
 
     factories = benchmark_v2.comparison_factories()
 
-    assert set(factories) == {"legacy", "nnls_v2", "btc"}
+    assert set(factories) == {"legacy", "nnls_v2", "btc", "hybrid"}
     assert factories["btc"][1] == "btc-sl-1"
     assert factories["btc"][0]().name == "btc"
+    assert factories["hybrid"][1] == "hybrid-1"
+    assert factories["hybrid"][0]().name == "hybrid"
 
 
 def test_promotion_gate_accepts_brief_example():

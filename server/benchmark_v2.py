@@ -292,8 +292,10 @@ def comparison_factories() -> dict[
     )
     if Path(checkpoint).is_file():
         from server.btc_engine import BTCEngine
+        from server.hybrid_engine import HybridEngine
 
         factories["btc"] = (BTCEngine, "btc-sl-1")
+        factories["hybrid"] = (HybridEngine, "hybrid-1")
     return factories
 
 

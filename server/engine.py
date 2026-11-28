@@ -116,10 +116,18 @@ def _btc_factory() -> EngineProtocol:
     return BTCEngine()
 
 
+def _hybrid_factory() -> EngineProtocol:
+    """Build the opt-in hybrid engine (BTC labels on v2 boundaries)."""
+    from server.hybrid_engine import HybridEngine
+
+    return HybridEngine()
+
+
 _ENGINE_FACTORIES: dict[str, Callable[[], EngineProtocol]] = {
     "legacy": LegacyEngine,
     "nnls_v2": _nnls_v2_factory,
     "btc": _btc_factory,
+    "hybrid": _hybrid_factory,
 }
 
 

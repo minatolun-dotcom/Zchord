@@ -25,6 +25,13 @@ def test_engine_factory_is_lazy(monkeypatch):
     assert get_engine().name == "legacy"
 
 
+def test_get_engine_selects_hybrid(monkeypatch):
+    from server import engine as engine_module
+
+    monkeypatch.setattr(engine_module, "_ENGINE_NAME", "hybrid")
+    assert engine_module.get_engine().name == "hybrid"
+
+
 def test_get_engine_selects_nnls_v2_and_it_is_working(monkeypatch, tmp_path):
     """REA_CHORD_ENGINE=nnls_v2 (read once at import) selects a usable v2 engine.
 
