@@ -1,5 +1,7 @@
 # Zchord
 
+[![CI](https://github.com/minatolun-dotcom/Zchord/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/minatolun-dotcom/Zchord/actions/workflows/ci.yml)
+
 Local-first chord recognition web app. Drop in an audio file or a YouTube link and get
 a chord timeline with guitar fingerings. Audio is analyzed by the backend on your own
 machine — nothing is uploaded to a third-party analysis service.
