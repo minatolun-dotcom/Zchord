@@ -108,11 +108,14 @@ class _StubEngine:
 
 
 @pytest.fixture
-def stub_engines(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(engine_module, "get_engine", lambda: _StubEngine("legacy", "G"))
+def stub_engines(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    # ``comparison_factories()`` names the concrete engines on purpose (it never
+    # calls ``get_engine()``), so patch those names, not the selector.
+    monkeypatch.setattr(engine_module, "LegacyEngine", lambda: _StubEngine("legacy", "G"))
     monkeypatch.setattr(benchmark_v2, "NNLSV2Engine", lambda: _StubEngine("nnls_v2", "D"))
-    # Keep the fixture analyses out of the repository's shared cache.
-    monkeypatch.setattr(benchmark_v2.cache, "CACHE_DIR", Path("/tmp/opencode/zchord-test-cache"))
+    # A per-test cache dir: the fixture WAV bytes are identical across runs, so a
+    # shared cache would reuse another run's analysis instead of the stubs'.
+    monkeypatch.setattr(benchmark_v2.cache, "CACHE_DIR", tmp_path / "engine-cache")
 
 
 # --- pinned brief test ------------------------------------------------------
