@@ -15,6 +15,10 @@ function formatDuration(seconds: number): string {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 }
 
+function looksLikeLink(value: string): boolean {
+  return /^(https?:\/\/|www\.|youtu\.be\/|youtube\.com\/)/i.test(value);
+}
+
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : "Search is unavailable right now.";
 }
@@ -66,6 +70,7 @@ export default function YouTubePicker({ initialQuery, triggerRef, onSelect, onCl
       mounted.current = true;
       return;
     }
+    if (looksLikeLink(query.trim())) return;
     const timer = window.setTimeout(() => {
       setSuggested(false);
       void runSearch(query);

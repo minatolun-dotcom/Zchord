@@ -99,11 +99,14 @@ its buttons gives a small, immediate lift.
 ## Song console
 
 A top bar holds a back control, the song title with source and duration, and a segmented view
-switch (Wave / Grid / Chords). The stage below is the real waveform for Wave, a bar-by-bar grid for
-Grid, and a large fretboard for Chords. Changing views fades and lifts the stage in. A horizontal
-chord ruler stays visible below the stage; clicking a block opens the correction picker. A row of
-nearby fretboard diagrams and the instrument switcher follows. A custom transport panel has
-back/forward, play/pause, a progress slider, speed cycling and loop.
+switch (Wave / Grid / Chords). Below it a compact status row shows the key, meter and tempo, and a
+single pitch control offers Chord and Capo tabs; both tabs shift the displayed key and chord names
+by the same number of semitones. The default Grid stage is a bar-numbered grid of beat cells with
+chord symbols, the active beat in amber and the following bar lightly tinted. Wave and Chords keep
+the waveform and large fretboard behind the same view switch; changing views fades and lifts the
+stage in. The bottom strip keeps Basic/Precise chord complexity, the current chord's fingering,
+the instrument switcher, a custom transport (back/forward, play/pause, progress, speed, loop) and
+the chord ruler; clicking a ruler block opens the correction picker.
 
 ## Motion
 

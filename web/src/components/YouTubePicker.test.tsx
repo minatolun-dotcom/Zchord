@@ -64,6 +64,22 @@ describe("YouTubePicker", () => {
     expect(mocks.searchYoutube).toHaveBeenCalledWith("acoustic guitar");
   });
 
+  it("does not auto-search a pasted link in the picker input", async () => {
+    vi.useFakeTimers();
+    mocks.searchYoutube.mockResolvedValue([result("Song")]);
+    renderPicker();
+    await act(async () => {
+      vi.advanceTimersByTime(10);
+    });
+    fireEvent.change(screen.getByPlaceholderText(/song or artist/i), {
+      target: { value: "https://youtu.be/abc" },
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(600);
+    });
+    expect(mocks.searchYoutube).toHaveBeenCalledTimes(1);
+  });
+
   it("re-searches automatically while typing in the picker", async () => {
     vi.useFakeTimers();
     mocks.searchYoutube.mockResolvedValue([result("Song")]);

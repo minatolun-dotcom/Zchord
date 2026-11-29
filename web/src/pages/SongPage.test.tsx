@@ -407,7 +407,7 @@ describe("SongPage", () => {
     expect((await screen.findAllByText("C#")).length).toBeGreaterThan(1);
     fireEvent.click(screen.getByRole("tab", { name: "Chords" }));
     // Capo changes the sounding chord but the fingering stays at the lower shape.
-    const trio = await screen.findByRole("img", { name: /fretboard diagram for c/i });
+    const trio = (await screen.findAllByRole("img", { name: /fretboard diagram for c/i }))[0];
     expect(trio).toBeInTheDocument();
   });
 
@@ -420,6 +420,41 @@ describe("SongPage", () => {
 
     const after = screen.getAllByRole("button", { name: /^Change chord/ });
     expect(after.map((item) => item.textContent)).toEqual(labels);
+  });
+
+  it("shows the next bar and a reachable fingering in the bottom panel", async () => {
+    const { container } = renderSong();
+    await screen.findByRole("button", { name: "Change chord C at 0:00" });
+
+    expect(container.querySelectorAll(".bar-cell.is-next-bar").length).toBeGreaterThan(0);
+    const bottom = container.querySelector(".console-bottom") as HTMLElement;
+    expect(within(bottom).getByRole("group", { name: /chord complexity/i })).toBeInTheDocument();
+    expect(within(bottom).getAllByRole("img", { name: /fretboard diagram for c/i }).length).toBeGreaterThan(0);
+  });
+
+  it("keeps the key readout consistent with the grid spelling", async () => {
+    mocks.getSong.mockResolvedValue({
+      ...song("ready"),
+      analysis: {
+        ...song("ready").analysis!,
+        key: "D#",
+        segments: [{ start: 0, end: 2, chord: "D#maj7", confidence: 0.9 }],
+      },
+    });
+    renderSong();
+    expect(await screen.findByRole("button", { name: "Change chord EbM7 at 0:00" })).toBeInTheDocument();
+    expect(screen.getByTestId("key-label")).toHaveTextContent("Eb");
+  });
+
+  it("does not jump pitch when switching between Chord and Capo tabs", async () => {
+    renderSong();
+    await screen.findByRole("button", { name: "Change chord C at 0:00" });
+    fireEvent.click(screen.getByRole("button", { name: /transpose up/i }));
+    expect(await screen.findByTestId("key-label")).toHaveTextContent("C#");
+    fireEvent.click(screen.getByRole("tab", { name: "Capo" }));
+    expect(screen.getByTestId("key-label")).toHaveTextContent("C#");
+    fireEvent.click(screen.getByRole("button", { name: /capo up/i }));
+    expect(screen.getByTestId("key-label")).toHaveTextContent("D");
   });
 
   it("shows a bar-numbered chord console with a bottom panel", async () => {
@@ -494,7 +529,7 @@ describe("SongPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /transpose up/i }));
     expect(screen.getByTestId("detected-key")).toHaveTextContent("Am");
-    expect(screen.getByTestId("key-label")).toHaveTextContent("C#");
+    expect(screen.getByTestId("key-label")).toHaveTextContent("Bbm");
   });
 
   it("maps chords by display mode from the one stored analysis", async () => {

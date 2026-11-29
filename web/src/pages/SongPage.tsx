@@ -4,6 +4,7 @@ import { Link, useLocation, useParams } from "react-router-dom";
 import { api } from "../api";
 import { transposeChord } from "../chords";
 import { simplifySegments } from "../chordSimplification";
+import { simplifySymbol } from "../simplify";
 import AnalysisProgress from "../components/AnalysisProgress";
 import ChordComplexity, { mapComplexityToMode } from "../components/ChordComplexity";
 import type { ChordComplexity as ChordComplexityValue } from "../components/ChordComplexity";
@@ -15,7 +16,6 @@ import LoadingBeat, { MusicQuote } from "../components/LoadingBeat";
 import {
   advancedChordFlags,
   keyAt,
-  mapChordForMode,
 } from "../components/ModeSwitch";
 import Player, { formatTime } from "../components/Player";
 import SiteHeader from "../components/SiteHeader";
@@ -202,6 +202,7 @@ export default function SongPage() {
 
   const beatSeconds = bpm && bpm > 0 ? 60 / bpm : 0.5;
   const beatsPerBar = Number(meter?.signature?.split("/")[0]) || 4;
+  const activeBar = Math.floor(currentTime / beatSeconds / beatsPerBar);
   const bars = useMemo(() => {
     const lastEnd = displaySegments.at(-1)?.end ?? 0;
     const totalBars = Math.max(1, Math.ceil(lastEnd / beatSeconds / beatsPerBar));
@@ -283,7 +284,9 @@ export default function SongPage() {
   const displayChord = activeSegment?.chord ?? "N";
   const analysis = song?.analysis;
   const baseKey = segments.find((segment) => segment.chord !== "N")?.chord ?? "C";
-  const keyLabel = transposeChord(mapChordForMode(baseKey, mode).chord, transpose);
+  const keyBase = simplifySymbol(analysis?.key ?? baseKey);
+  const pitchOffset = transpose + capo;
+  const keyLabel = pitchOffset ? simplifySymbol(transposeChord(keyBase, pitchOffset)) : keyBase;
   const trio = [
     displaySegments[activeIndex - 1]?.chord ?? "—",
     displayChord,
@@ -345,7 +348,6 @@ export default function SongPage() {
         </div>
 
         <div className="detail-controls">
-          <ChordComplexity value={complexity} onChange={setComplexity} />
           <button
             className="text-button"
             type="button"
@@ -371,10 +373,6 @@ export default function SongPage() {
           </div>
         </div>
 
-        <div className="instrument-bar">
-          <InstrumentSwitcher />
-        </div>
-
         <div className="song-stage" key={view}>
           {view === "wave" && (
             <>
@@ -398,7 +396,7 @@ export default function SongPage() {
                       <button
                         key={cell.time}
                         type="button"
-                        className={`bar-cell grid-cell${cell.active ? " is-active" : ""}`}
+                        className={`bar-cell grid-cell${cell.active ? " is-active" : ""}${bar.index === activeBar + 1 ? " is-next-bar" : ""}`}
                         aria-current={cell.active ? "step" : undefined}
                         onClick={() => editIndex >= 0 && setEditingIndex(editIndex)}
                       >
@@ -427,6 +425,22 @@ export default function SongPage() {
         </div>
 
         <div className="console-bottom">
+          <div className="console-practice">
+            <ChordComplexity value={complexity} onChange={setComplexity} />
+            <div className="console-voicing">
+              {displayChord === "N" ? (
+                <span className="empty-note">No fingering</span>
+              ) : (
+                <FretboardDiagram
+                  chord={displaySegments[activeIndex]?.chord ?? "C"}
+                  showCaption={false}
+                />
+              )}
+            </div>
+          </div>
+          <div className="instrument-bar">
+            <InstrumentSwitcher />
+          </div>
           <Player songId={id} duration={duration} onTimeChange={setCurrentTime} audioRef={audioRef} />
 
           <section className="chord-rail" aria-label="Chord timeline">

@@ -34,3 +34,17 @@ Landing search: typing a song name automatically searches YouTube after a short 
 ## Constraints and open decisions
 
 React 19 + TypeScript + Vite, existing tokens in `web/src/styles/tokens.css`, Vitest component tests, no new dependency. Open: whether Roman numerals show by default (evidence: `romanNumerals.ts` already falls back safely) and whether the bottom panel is collapsible at narrow widths. Both new controls must keep their values in view-time state only; they never re-analyse audio or mutate stored segments. Neither changes data or accessibility.
+
+## Direction contract
+
+THESIS: The song page is a practice console whose bar grid makes the current and next chord legible at a glance; it refuses the generic dashboard of separate transpose/capo rows and a three-way complexity menu.
+
+OWN-WORLD: Deep navy ground, raised slate panels, one amber signal for the active beat and primary action; Inter for controls, IBM Plex Mono for chord data; tabular numerals and 12–16px radii; dense but calm, with no decorative gradients or glass.
+
+STORY: The player sees the bar they are in, the chord they are playing and the bar coming next; Basic/Precise is one switch for how much detail to show; Chord/Capo are two tabs of one pitch control. Everything stays in view while playing.
+
+FIRST VIEWPORT: A compact status row, one transpose control with Chord/Capo tabs, then a horizontally scrolling bar-numbered grid with the active cell in amber and the next bar lightly tinted; below it a bottom strip with Basic/Precise, voicing cards, transport and the chord timeline.
+
+FORM: Operate surface, code-led. `seed: none (pinned)` — "i want the ui of chorai.net as our reference" with Basic/Precise and a single Chord/Capo transpose control.
+
+FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance.

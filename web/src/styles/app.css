@@ -1193,7 +1193,7 @@ body {
 .song-stage {
   position: relative;
   min-height: 220px;
-  margin-top: var(--space-4);
+  margin-top: var(--space-2);
   padding: var(--space-4);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
@@ -1316,7 +1316,7 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  padding: var(--space-2) 0;
+  padding: 4px 0;
 }
 
 .status-chip {
@@ -1333,7 +1333,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 190px;
+  max-height: 420px;
   overflow: auto;
 }
 
@@ -1354,6 +1354,27 @@ body {
 .bar-cell {
   flex: 1 1 0;
   min-width: 68px;
+}
+
+.bar-cell.is-next-bar {
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--paper-sunken));
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+}
+
+.console-practice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.console-voicing {
+  max-width: 180px;
+}
+
+.console-voicing .fretboard {
+  max-width: 180px;
 }
 
 .console-bottom {
@@ -1637,9 +1658,11 @@ body {
 
 .key-controls {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
-  gap: var(--space-4);
-  margin-top: var(--space-2);
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: 4px;
 }
 
 .key-group {
@@ -1709,8 +1732,8 @@ body {
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: var(--space-2) var(--space-4);
-  margin-top: var(--space-2);
+  gap: var(--space-2);
+  margin-top: 4px;
 }
 
 .mode-switch {
