@@ -1247,6 +1247,28 @@ body {
   font-size: 0.8rem;
 }
 
+.complexity-control {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper-raised);
+}
+
+.complexity-control button {
+  padding: 4px 12px;
+  border-radius: var(--radius-sm);
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+}
+
+.complexity-control button.is-active {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
 .transpose-control {
   display: flex;
   align-items: center;

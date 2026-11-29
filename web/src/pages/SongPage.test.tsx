@@ -219,13 +219,12 @@ describe("SongPage", () => {
 
     renderSong();
     await screen.findByRole("button", { name: "Change chord GM7 at 0:00" });
-    fireEvent.click(screen.getByRole("button", { name: "Beginner" }));
 
-    expect((await screen.findAllByText("G")).length).toBeGreaterThan(1);
+    expect((await screen.findAllByText("GM7")).length).toBeGreaterThan(1);
     const timeline = screen.getByRole("group", { name: /chord timeline/i });
-    expect(within(timeline).getByText("G")).toBeInTheDocument();
-    expect(within(timeline).getAllByRole("button", { name: /^Change chord G at/ })).toHaveLength(1);
-    expect(within(timeline).getAllByRole("button", { name: /^Continuation of G/ })).toHaveLength(2);
+    expect(within(timeline).getByText("GM7")).toBeInTheDocument();
+    expect(within(timeline).getAllByRole("button", { name: /^Change chord GM7 at/ })).toHaveLength(1);
+    expect(within(timeline).getAllByRole("button", { name: /^Continuation of GM7/ })).toHaveLength(2);
     expect(screen.queryByText(/Gmaj7/)).not.toBeInTheDocument();
   });
 
@@ -511,18 +510,18 @@ describe("SongPage", () => {
 
     renderSong();
     await screen.findByRole("button", { name: "Change chord CM7 at 0:00" });
-    expect(screen.getByText(/simplified for intermediate/i)).toBeInTheDocument();
+    expect(screen.getByText(/simplified for basic/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Beginner" }));
-    expect(await screen.findByRole("button", { name: "Change chord C at 0:00" })).toBeInTheDocument();
-    expect(screen.getByText(/simplified for beginner/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Precise" }));
+    expect(await screen.findByRole("button", { name: "Change chord Cmaj7 at 0:00" })).toBeInTheDocument();
+    expect(screen.queryByText(/simplified for/i)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Intermediate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Basic" }));
     expect(await screen.findByRole("button", { name: "Change chord CM7 at 0:00" })).toBeInTheDocument();
     expect(mocks.getSong).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps simple beginner spellings when no transposition is applied", async () => {
+  it("keeps canonical flat spellings in Basic with no transposition", async () => {
     mocks.getSong.mockResolvedValue({
       ...song("ready"),
       analysis: {
@@ -534,10 +533,7 @@ describe("SongPage", () => {
     });
 
     renderSong();
-    await screen.findByRole("button", { name: "Change chord EbM7 at 0:00" });
-    fireEvent.click(screen.getByRole("button", { name: "Beginner" }));
-
-    expect(await screen.findByRole("button", { name: "Change chord Eb at 0:00" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Change chord EbM7 at 0:00" })).toBeInTheDocument();
   });
 
   it("shows bounded match strength and advanced evidence for the active chord", async () => {
@@ -563,7 +559,7 @@ describe("SongPage", () => {
     await screen.findByRole("button", { name: "Change chord C at 0:00" });
     expect(screen.getByTestId("match-strength")).toHaveTextContent("0.90");
 
-    fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
+    fireEvent.click(screen.getByRole("button", { name: "Precise" }));
     const audio = container.querySelector("audio");
     if (!audio) throw new Error("audio element missing");
     audio.currentTime = 2.5;

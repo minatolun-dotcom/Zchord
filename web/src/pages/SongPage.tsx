@@ -5,12 +5,14 @@ import { api } from "../api";
 import { transposeChord } from "../chords";
 import { simplifySegments } from "../chordSimplification";
 import AnalysisProgress from "../components/AnalysisProgress";
+import ChordComplexity, { mapComplexityToMode } from "../components/ChordComplexity";
+import type { ChordComplexity as ChordComplexityValue } from "../components/ChordComplexity";
 import ChordTimeline from "../components/ChordTimeline";
 import FretboardDiagram from "../components/FretboardDiagram";
 import InstrumentSwitcher from "../components/InstrumentSwitcher";
 import KeyBadge from "../components/KeyBadge";
 import LoadingBeat, { MusicQuote } from "../components/LoadingBeat";
-import ModeSwitch, {
+import {
   advancedChordFlags,
   keyAt,
   mapChordForMode,
@@ -80,7 +82,8 @@ export default function SongPage() {
   const [saving, setSaving] = useState(false);
   const [correctionError, setCorrectionError] = useState<string | null>(null);
   const [view, setView] = useState<View>("grid");
-  const [mode, setMode] = useState<DisplayMode>("intermediate");
+  const [complexity, setComplexity] = useState<ChordComplexityValue>("basic");
+  const mode: DisplayMode = mapComplexityToMode(complexity);
   const [transpose, setTranspose] = useState(0);
   const [capo, setCapo] = useState(0);
   const [romanNumerals, setRomanNumerals] = useState(false);
@@ -342,7 +345,7 @@ export default function SongPage() {
         </div>
 
         <div className="detail-controls">
-          <ModeSwitch mode={mode} onChange={setMode} />
+          <ChordComplexity value={complexity} onChange={setComplexity} />
           <button
             className="text-button"
             type="button"
@@ -354,7 +357,7 @@ export default function SongPage() {
           <div className="analysis-strip" aria-label="Chord analysis detail">
             <MatchStrength value={analysis?.match_strength?.[activeIndex]} />
             {activeSegment?.simplified && (
-              <span className="analysis-flag">Simplified for {mode}</span>
+              <span className="analysis-flag">Simplified for {complexity}</span>
             )}
             {activeSegment?.inversion && (
               <span className="analysis-flag">Inversion {activeSegment.inversion}</span>
