@@ -77,7 +77,7 @@ export default function SongPage() {
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [correctionError, setCorrectionError] = useState<string | null>(null);
-  const [view, setView] = useState<View>("wave");
+  const [view, setView] = useState<View>("grid");
   const [mode, setMode] = useState<DisplayMode>("intermediate");
   const [transpose, setTranspose] = useState(0);
   const [capo, setCapo] = useState(0);
@@ -195,6 +195,29 @@ export default function SongPage() {
   const romanLabel = (displayedChord: string): string =>
     romanFor(transposeChord(displayedChord, -(transpose + capo)), detectedKey);
 
+  const beatSeconds = bpm && bpm > 0 ? 60 / bpm : 0.5;
+  const beatsPerBar = Number(meter?.signature?.split("/")[0]) || 4;
+  const bars = useMemo(() => {
+    const lastEnd = displaySegments.at(-1)?.end ?? 0;
+    const totalBars = Math.max(1, Math.ceil(lastEnd / beatSeconds / beatsPerBar));
+    const activeBar = Math.floor(currentTime / beatSeconds / beatsPerBar);
+    const from = Math.max(0, Math.min(activeBar - 3, totalBars - 32));
+    const visible = Array.from({ length: Math.min(32, totalBars - from) }, (_, offset) => {
+      const index = from + offset;
+      const cells = Array.from({ length: beatsPerBar }, (_, beat) => {
+        const time = (index * beatsPerBar + beat) * beatSeconds;
+        const segment = displaySegments.find((item) => time >= item.start && time < item.end);
+        return {
+          time,
+          chord: segment?.chord ?? "—",
+          active: currentTime >= time && currentTime < time + beatSeconds,
+        };
+      });
+      return { index, cells };
+    });
+    return visible;
+  }, [displaySegments, beatSeconds, beatsPerBar, currentTime]);
+
   if (missing) {
     return (
       <SongShell>
@@ -264,7 +287,7 @@ export default function SongPage() {
 
   return (
     <SongShell>
-      <div className="song-page song-page--console">
+      <div className="song-page song-page--console" role="group" aria-label="Chord console">
         <header className="song-topbar">
           <Link className="back-button" to="/" aria-label="Back to start">
             <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -295,6 +318,13 @@ export default function SongPage() {
             ))}
           </div>
         </header>
+
+        <div className="status-chips" aria-label="Song status">
+          <span className="status-chip mono">{keyLabel}</span>
+          {meter?.signature && <span className="status-chip mono">{meter.signature}</span>}
+          {bpm && <span className="status-chip mono">{Math.round(bpm)} BPM</span>}
+          <span className="status-chip mono">Capo {capo}</span>
+        </div>
 
         <div className="key-controls" aria-label="Transpose, capo and detected key">
           <div className="key-group">
@@ -355,15 +385,26 @@ export default function SongPage() {
           )}
           {view === "grid" && (
             <div className="chord-grid" role="group" aria-label="Chord grid">
-              {displaySegments.map((segment, index) => (
-                <button
-                  key={`${segment.start}-${index}`}
-                  type="button"
-                  className={`grid-cell${index === activeIndex ? " is-active" : ""}`}
-                  onClick={() => setEditingIndex(index)}
-                >
-                  <strong>{romanNumerals ? romanLabel(segment.chord) : segment.chord}</strong>
-                </button>
+              {bars.map((bar) => (
+                <div className="bar-row" key={bar.index}>
+                  <span className="bar-number mono">{bar.index}</span>
+                  {bar.cells.map((cell) => {
+                    const editIndex = displaySegments.findIndex(
+                      (segment) => cell.time >= segment.start && cell.time < segment.end,
+                    );
+                    return (
+                      <button
+                        key={cell.time}
+                        type="button"
+                        className={`bar-cell grid-cell${cell.active ? " is-active" : ""}`}
+                        aria-current={cell.active ? "step" : undefined}
+                        onClick={() => editIndex >= 0 && setEditingIndex(editIndex)}
+                      >
+                        <strong>{romanNumerals && cell.chord !== "—" ? romanLabel(cell.chord) : cell.chord}</strong>
+                      </button>
+                    );
+                  })}
+                </div>
               ))}
             </div>
           )}
@@ -383,9 +424,10 @@ export default function SongPage() {
           )}
         </div>
 
-        <Player songId={id} duration={duration} onTimeChange={setCurrentTime} audioRef={audioRef} />
+        <div className="console-bottom">
+          <Player songId={id} duration={duration} onTimeChange={setCurrentTime} audioRef={audioRef} />
 
-        <section className="chord-rail" aria-label="Chord timeline">
+          <section className="chord-rail" aria-label="Chord timeline">
           {displaySegments.length ? (
             <ChordTimeline
               audioRef={audioRef}
@@ -405,7 +447,8 @@ export default function SongPage() {
           ) : (
             <p className="empty-note">No chords were detected for this recording.</p>
           )}
-        </section>
+          </section>
+        </div>
       </div>
     </SongShell>
   );

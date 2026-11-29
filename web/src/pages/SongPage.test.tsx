@@ -291,8 +291,8 @@ describe("SongPage", () => {
     renderSong();
     await screen.findByRole("button", { name: "Change chord C at 0:00" });
 
-    expect(screen.getByText(/BPM/)).toHaveTextContent("120 BPM");
-    expect(screen.getByText(/BPM/)).toHaveTextContent("4/4");
+    expect(screen.getAllByText(/BPM/).some((node) => node.textContent?.includes("120"))).toBe(true);
+    expect(screen.getAllByText("4/4").length).toBeGreaterThan(0);
     expect(screen.getByTestId("detected-meter")).toHaveTextContent("4/4");
   });
 
@@ -331,9 +331,9 @@ describe("SongPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /roman/i }));
 
-    expect(await screen.findByText("I")).toBeInTheDocument();
+    expect((await screen.findAllByText("I")).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("tab", { name: "Grid" }));
-    expect(within(screen.getByRole("group", { name: /chord grid/i })).getByText("I")).toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: /chord grid/i })).getAllByText("I").length).toBeGreaterThan(0);
     // Numerals are labels only; the editable timeline still uses stored symbols.
     expect(screen.queryByRole("button", { name: "Change chord I at 0:00" })).not.toBeInTheDocument();
   });
@@ -353,7 +353,6 @@ describe("SongPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /roman/i }));
 
     // The sounding symbol moved C -> D, but the degree still names stored C.
-    expect(document.querySelector(".stage-caption")).toHaveTextContent("I");
     fireEvent.click(screen.getByRole("tab", { name: "Grid" }));
     const grid = screen.getByRole("group", { name: /chord grid/i });
     expect(grid).toHaveTextContent("I");
@@ -371,7 +370,7 @@ describe("SongPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /roman/i }));
 
     // A numeral is rendered in the stage, but the timeline edit targets the stored chord.
-    expect(screen.getByText("I")).toBeInTheDocument();
+    expect(screen.getAllByText("I").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Change chord C at 0:00" }));
     expect(screen.getByText(/replace c at 0:00/i)).toBeInTheDocument();
 
@@ -419,6 +418,21 @@ describe("SongPage", () => {
 
     const after = screen.getAllByRole("button", { name: /^Change chord/ });
     expect(after.map((item) => item.textContent)).toEqual(labels);
+  });
+
+  it("shows a bar-numbered chord console with a bottom panel", async () => {
+    const { container } = renderSong();
+    await screen.findByRole("button", { name: "Change chord C at 0:00" });
+
+    expect(screen.getByRole("group", { name: /chord console/i })).toBeInTheDocument();
+    const rows = container.querySelectorAll(".bar-row");
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows[0].querySelector(".bar-number")).toHaveTextContent("0");
+    const grid = screen.getByRole("group", { name: /chord grid/i });
+    expect(grid.querySelector('.bar-cell.is-active')).toBeInTheDocument();
+    const bottom = container.querySelector(".console-bottom");
+    expect(bottom).not.toBeNull();
+    expect(within(bottom as HTMLElement).getByRole("group", { name: /chord timeline/i })).toBeInTheDocument();
   });
 
   it("switches between the wave, grid and chord views", async () => {
