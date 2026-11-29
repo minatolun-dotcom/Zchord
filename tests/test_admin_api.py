@@ -319,7 +319,7 @@ def test_admin_compare_uses_cached_analyses_and_preserves_annotators(
     monkeypatch.setattr(cache, "CACHE_DIR", cache_dir)
     monkeypatch.setattr(benchmark_v2, "GUITARSET_ROOT", root)
     _write_cache(wav, "legacy", "1", "G")
-    _write_cache(wav, "nnls_v2", "2", "Am")
+    _write_cache(wav, "nnls_v2", "2.1", "Am")
     before = {path for path in tmp_path.rglob("*")}
 
     response = client.get("/api/admin/compare/track1")
@@ -353,7 +353,7 @@ def test_admin_compare_legacy_is_not_the_selected_engine(client, tmp_path, monke
     monkeypatch.setattr(cache, "CACHE_DIR", tmp_path / "cache")
     monkeypatch.setattr(benchmark_v2, "GUITARSET_ROOT", root)
     _write_cache(wav, "legacy", "1", "G")
-    _write_cache(wav, "nnls_v2", "2", "Am")
+    _write_cache(wav, "nnls_v2", "2.1", "Am")
 
     payload = client.get("/api/admin/compare/track1").json()
 

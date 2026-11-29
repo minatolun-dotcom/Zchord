@@ -48,6 +48,19 @@ def test_beat_method_matches_guitarset_winner():
     assert BEAT_METHOD == "plp"
 
 
+def test_estimate_beats_handles_34_meter(tmp_path: Path):
+    sample_rate = 22050
+    audio = np.zeros(int(7 * sample_rate), dtype="float32")
+    for index in range(12):  # four 3/4 bars
+        start = int(index * 0.5 * sample_rate)
+        length = int(0.04 * sample_rate)
+        audio[start : start + length] = np.exp(-np.linspace(0, 8, length))
+    wav = tmp_path / "waltz.wav"
+    sf.write(wav, audio, sample_rate)
+    beats = estimate_beats(wav, method="track")
+    assert len(beats) >= 8
+
+
 def test_estimate_beats_finds_120_bpm_click_track(tmp_path: Path):
     sample_rate = 22050
     audio = np.zeros(int(5 * sample_rate), dtype="float32")

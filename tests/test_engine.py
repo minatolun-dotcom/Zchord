@@ -68,7 +68,7 @@ def test_get_engine_selects_nnls_v2_and_it_is_working(monkeypatch, tmp_path):
             harmonic_change=np.zeros(20),
         ),
     )
-    monkeypatch.setattr(benchmark_v2.align, "beat_grid", lambda _path: [0.0, 0.5, 1.0])
+    monkeypatch.setattr(benchmark_v2, "estimate_beats", lambda _path, method="track": [0.0, 0.5, 1.0])
 
     result = selected.analyze(wav)
 

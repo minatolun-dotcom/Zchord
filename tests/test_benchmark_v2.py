@@ -431,11 +431,21 @@ def test_v2_engine_carries_rich_evidence(monkeypatch, tmp_path: Path):
             harmonic_change=np.zeros(20),
         ),
     )
-    monkeypatch.setattr(benchmark_v2.align, "beat_grid", lambda _path: [0.0, 0.5, 1.0])
+    monkeypatch.setattr(
+        benchmark_v2.align,
+        "beat_grid",
+        lambda _path: pytest.fail("v2 must use the measured beat method"),
+    )
+    monkeypatch.setattr(
+        benchmark_v2,
+        "estimate_beats",
+        lambda _path, method="track": [0.0, 0.5, 1.0],
+    )
 
     result = NNLSV2Engine().analyze(wav)
 
     assert result.engine == "nnls_v2"
+    assert result.engine_version == "2.1"
     assert result.segments
     assert result.key is not None
     assert result.key_regions
@@ -508,7 +518,7 @@ def test_comparison_factories_omit_btc_without_checkpoint(
     assert factories["legacy"][0] is engine_module.LegacyEngine
     assert factories["legacy"][1] == "1"
     assert factories["nnls_v2"][0] is benchmark_v2.NNLSV2Engine
-    assert factories["nnls_v2"][1] == "2"
+    assert factories["nnls_v2"][1] == "2.1"
 
 
 def test_comparison_factories_include_btc_with_stub_checkpoint(
@@ -704,6 +714,31 @@ def test_blocked_report_records_gate_and_guitarset_only_scope(
     assert "promotion gate" in report.lower()
     assert "NOT PROMOTED" in report
     assert "accuracy-v2-decision.md" in report  # generated reruns keep the pointer
+
+
+def test_report_shows_hybrid_table_when_a_checkpoint_is_available(
+    paired_dirs, tmp_path, monkeypatch, stub_engines
+):
+    audio_dir, annotation_dir = paired_dirs
+    from server import btc_engine, hybrid_engine
+
+    monkeypatch.setattr(btc_engine, "BTCEngine", lambda: _StubEngine("btc", "D"))
+    monkeypatch.setattr(hybrid_engine, "HybridEngine", lambda: _StubEngine("hybrid", "G"))
+    checkpoint = tmp_path / "btc.pt"
+    checkpoint.write_bytes(b"stub")
+    monkeypatch.setattr(benchmark_v2, "BTC_DEFAULT_CHECKPOINT", checkpoint)
+
+    run_comparison(audio_dir, annotation_dir, tmp_path, ["intermediate"])
+    report = (tmp_path / "accuracy-v2.md").read_text(encoding="utf-8")
+    assert "### hybrid — ok" in report
+
+
+def test_report_discloses_harte_normalization_limitation(
+    paired_dirs, tmp_path, stub_engines
+):
+    run_comparison(*paired_dirs, tmp_path, ["intermediate"])
+    report = (tmp_path / "accuracy-v2.md").read_text(encoding="utf-8")
+    assert "Harte normalization" in report
 
 
 def test_main_summarizes_engines_without_a_beats_status(monkeypatch, tmp_path, capsys):

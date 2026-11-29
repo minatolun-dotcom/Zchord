@@ -26,7 +26,7 @@ from urllib.request import urlopen
 
 from server import align, cache
 from server import engine as engine_module
-from server.beats import beat_f_measure, estimate_beats, load_beat_ground_truth
+from server.beats import BEAT_METHOD, beat_f_measure, estimate_beats, load_beat_ground_truth
 from server.config import ROOT
 from server.confidence import match_strength
 from server.datasets import DATASETS
@@ -210,7 +210,7 @@ class NNLSV2Engine:
     """
 
     name = "nnls_v2"
-    engine_version = "2"
+    engine_version = "2.1"
 
     def __init__(self, config: TuningConfig | None = None) -> None:
         self.config = config or TuningConfig()
@@ -220,7 +220,7 @@ class NNLSV2Engine:
         features = compute_features(wav_path, self.config)
         regions = estimate_key_regions(features, self.config)
         labels = decode(features, regions, self.config)
-        beats = align.beat_grid(wav_path)
+        beats = estimate_beats(wav_path, BEAT_METHOD)
         segments = build_segments(labels, beats, self.config)
 
         if self.config.vocabulary_mode == "advanced":
@@ -286,7 +286,7 @@ def comparison_factories() -> dict[
     """
     factories: dict[str, tuple[Callable[[], engine_module.EngineProtocol], str]] = {
         "legacy": (engine_module.LegacyEngine, "1"),
-        "nnls_v2": (NNLSV2Engine, "2"),
+        "nnls_v2": (NNLSV2Engine, "2.1"),
     }
     checkpoint = os.environ.get(BTC_CHECKPOINT_ENV, "").strip() or str(
         BTC_DEFAULT_CHECKPOINT
@@ -655,6 +655,9 @@ def render_report(results: dict[str, dict], modes: list[DisplayMode]) -> str:
         "  of per-annotator values with the minimum shown beside it, never one",
         "  collapsed truth.",
         "- A metric whose ground truth is absent is marked `BLOCKED`, not zero.",
+        "- Harte normalization happens at import time: rare qualities such as",
+        "  `min7b5` or `6` are already folded into the supported vocabulary before",
+        "  scoring, so the nine-quality reduction table only affects raw inputs.",
         "",
         "## Beat tracking",
         "",
@@ -695,9 +698,13 @@ def render_report(results: dict[str, dict], modes: list[DisplayMode]) -> str:
         "",
         ]
     )
+    engine_order = (
+        *_ENGINE_ORDER,
+        *(name for name in results if name not in _ENGINE_ORDER and name != "beats"),
+    )
     for mode in modes:
         lines.extend([f"## Mode: {mode}", ""])
-        for engine in _ENGINE_ORDER:
+        for engine in engine_order:
             if engine not in results:
                 continue
             entry = results[engine]

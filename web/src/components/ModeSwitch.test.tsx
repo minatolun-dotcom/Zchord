@@ -17,10 +17,18 @@ describe("mapChordForMode", () => {
     }
   });
 
-  it("keeps intermediate qualities at intermediate level and folds add9", () => {
-    for (const chord of ["Cmaj7", "Gm7", "Dsus2", "Esus4", "Bdim", "Faug"]) {
+  it("uses the shared 9-quality fold in intermediate mode", () => {
+    for (const chord of ["Gm7", "Dsus2", "Esus4", "Bdim", "Faug"]) {
       expect(mapChordForMode(chord, "intermediate")).toEqual({ chord, simplified: false });
     }
+    expect(mapChordForMode("Cmaj7", "intermediate")).toEqual({
+      chord: "CM7",
+      simplified: true,
+    });
+    expect(mapChordForMode("D#maj7", "intermediate")).toEqual({
+      chord: "EbM7",
+      simplified: true,
+    });
     expect(mapChordForMode("Cadd9", "intermediate")).toEqual({
       chord: "C",
       simplified: true,
