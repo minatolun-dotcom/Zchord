@@ -49,3 +49,27 @@ Factor 2 preserves recall exactly and adds 0.7 false changes/min.
 Timing on the profiled 4-minute song: **nnls_v2 28.58 s** (was 41.77 s, 1.46×
 faster). The <20 s target is not yet met by v2; the learned engine remains
 4.86 s. No accuracy regression was accepted for the gain that was kept.
+
+## Stage 3 — browser weight
+
+The Admin route was made `React.lazy`; the initial bundle fell from
+316.04 kB to 306.33 kB raw (100.07 → 97.63 kB gzip), with an 11.08 kB Admin
+chunk. That is below the 10 kB raw saving threshold in the plan, so the lazy
+split was dropped as YAGNI and the initial bundle returned to ~309 kB.
+
+The bar grid memoization was kept: its cells are derived per bar number
+instead of on every time update; the active-beat flag is computed in render
+from the audio clock.
+
+## Final status
+
+| engine | before | after | target |
+|---|---|---|---|
+| legacy | 53.26 s | 53.92 s (key path reverted by strict gate) | <20 s — **not met** |
+| nnls_v2 | 41.77 s | 28.58 s (factor-2 decimation) | <20 s — **not met** |
+| learned | 4.86 s | 4.86 s | already fastest |
+
+The analysis target was not reached for the two classical engines without a
+quality regression. The locally trained `learned` engine remains the only
+sub-20 s option and is still opt-in; promoting it requires the separate
+explicit approval recorded in `docs/accuracy-v2-decision.md`.

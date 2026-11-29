@@ -213,16 +213,12 @@ export default function SongPage() {
       const cells = Array.from({ length: beatsPerBar }, (_, beat) => {
         const time = (index * beatsPerBar + beat) * beatSeconds;
         const segment = displaySegments.find((item) => time >= item.start && time < item.end);
-        return {
-          time,
-          chord: segment?.chord ?? "—",
-          active: currentTime >= time && currentTime < time + beatSeconds,
-        };
+        return { time, chord: segment?.chord ?? "—" };
       });
       return { index, cells };
     });
     return visible;
-  }, [displaySegments, beatSeconds, beatsPerBar, currentTime]);
+  }, [displaySegments, beatSeconds, beatsPerBar, activeBar]);
 
   if (missing) {
     return (
@@ -396,8 +392,12 @@ export default function SongPage() {
                       <button
                         key={cell.time}
                         type="button"
-                        className={`bar-cell grid-cell${cell.active ? " is-active" : ""}${bar.index === activeBar + 1 ? " is-next-bar" : ""}`}
-                        aria-current={cell.active ? "step" : undefined}
+                        className={`bar-cell grid-cell${currentTime >= cell.time && currentTime < cell.time + beatSeconds ? " is-active" : ""}${bar.index === activeBar + 1 ? " is-next-bar" : ""}`}
+                        aria-current={
+                          currentTime >= cell.time && currentTime < cell.time + beatSeconds
+                            ? "step"
+                            : undefined
+                        }
                         onClick={() => editIndex >= 0 && setEditingIndex(editIndex)}
                       >
                         <strong>{romanNumerals && cell.chord !== "—" ? romanLabel(cell.chord) : cell.chord}</strong>
