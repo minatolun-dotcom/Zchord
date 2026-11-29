@@ -48,3 +48,7 @@ FIRST VIEWPORT: A compact status row, one transpose control with Chord/Capo tabs
 FORM: Operate surface, code-led. `seed: none (pinned)` — "i want the ui of chorai.net as our reference" with Basic/Precise and a single Chord/Capo transpose control.
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance.
+
+## Finish verdict
+
+The shipped finish reviewer returned **ship**, scoped to the five findings from its earlier `fix` disposition: all five were scored resolved against the recaptured desktop and mobile screenshots (pitch readout, enharmonic key label, next-bar tint, bottom-strip voicing/complexity, picker link guard). Detector on changed web files: `[]`. Verification: 181 Vitest tests, web build, 564 Python tests. No approved comp; code-led Operate surface. This verdict does not claim whole-surface review beyond those five fixes.
