@@ -281,7 +281,6 @@ button {
 
 .button-primary:hover:not(:disabled) {
   background: color-mix(in srgb, var(--accent) 84%, var(--ink));
-  transform: translateY(-1px);
 }
 
 .button-quiet {
@@ -293,7 +292,6 @@ button {
 
 .button-quiet:hover:not(:disabled) {
   border-color: var(--ink-soft);
-  transform: translateY(-1px);
 }
 
 .button-small {
@@ -697,7 +695,6 @@ button:disabled {
   gap: 2px; /* keep in sync with TIMELINE_GAP_PX in ChordTimeline.tsx */
   width: max-content;
   height: 100%;
-  will-change: transform;
 }
 
 .timeline:focus-visible {
@@ -1019,7 +1016,6 @@ body {
 
 .landing-search:focus-within {
   border-color: var(--accent);
-  transform: translateY(-1px);
 }
 
 .search-icon {
@@ -1082,7 +1078,6 @@ body {
 .upload-button:hover {
   border-color: var(--accent);
   background: var(--paper-raised);
-  transform: translateY(-1px);
 }
 
 .upload-zone.is-dragging .upload-button {
@@ -1098,10 +1093,6 @@ body {
 .pending-note,
 .error-note {
   text-align: center;
-}
-
-.picker {
-  animation: stage-in 200ms var(--ease-out) both;
 }
 
 /* Song page: a dark practice console. */
@@ -1138,7 +1129,6 @@ body {
 
 .back-button:hover {
   border-color: var(--accent);
-  transform: translateX(-2px);
 }
 
 .song-identity {
@@ -1199,7 +1189,7 @@ body {
   border-radius: var(--radius-lg);
   background: linear-gradient(180deg, var(--paper-raised), var(--paper-sunken));
   overflow: hidden;
-  animation: stage-in 320ms var(--ease-out) both;
+  animation: stage-in 200ms var(--ease-out) both;
 }
 
 .waveform {
@@ -1230,10 +1220,20 @@ body {
   position: absolute;
   top: 0;
   bottom: 0;
+  left: 0;
+  width: 100%;
+  transition: transform 140ms linear;
+}
+
+.waveform-line::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
   width: 2px;
   background: var(--accent);
   box-shadow: 0 0 16px var(--accent);
-  transition: left 140ms linear;
 }
 
 .stage-caption {
@@ -1412,7 +1412,6 @@ body {
 .grid-cell.is-active {
   border-color: var(--accent);
   background: var(--accent-soft);
-  transform: translateY(-2px);
 }
 
 .diagram-focus {
@@ -1420,7 +1419,7 @@ body {
   flex-direction: column;
   align-items: center;
   gap: var(--space-2);
-  animation: pulse-in 420ms var(--ease-out) both;
+  animation: pulse-in 200ms var(--ease-out) both;
 }
 
 .diagram-focus .fretboard {
@@ -1462,7 +1461,6 @@ body {
 
 .diagram-card.is-active {
   border-color: var(--accent);
-  transform: translateY(-2px);
 }
 
 .diagram-label {
@@ -1526,7 +1524,6 @@ body {
 }
 
 .transport-btn:hover {
-  transform: scale(1.05);
   border-color: var(--accent);
 }
 
@@ -1627,7 +1624,7 @@ body {
   height: 10px;
   border-radius: 6px;
   background: var(--accent);
-  animation: beat-rise 900ms var(--ease-out) infinite alternate;
+  animation: beat-rise 300ms var(--ease-out) infinite alternate;
 }
 
 .beat-dot:nth-child(2) {
@@ -1693,7 +1690,6 @@ body {
 
 .key-group button:hover {
   border-color: var(--accent);
-  transform: scale(1.08);
 }
 
 .key-group strong {
@@ -1852,7 +1848,6 @@ body {
 
 .landing-search:hover {
   border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
-  transform: translateY(-2px);
 }
 
 .landing-search input {
@@ -1879,7 +1874,6 @@ body {
 }
 
 .icon-button:hover {
-  transform: scale(1.08);
   border-color: var(--accent);
   background: var(--accent-soft);
 }
@@ -1998,8 +1992,9 @@ body {
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+    animation: none !important;
+    transition-property: opacity, color, background-color, border-color !important;
+    transition-duration: 160ms !important;
   }
 }
 
@@ -2282,7 +2277,20 @@ body {
 
 .analysis-progress-fill {
   height: 100%;
+  width: 100%;
   border-radius: inherit;
   background: var(--accent);
-  transition: width 200ms var(--ease-out);
+  transform-origin: left center;
+  transition: transform 200ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .button-primary:hover:not(:disabled),
+  .button-quiet:hover:not(:disabled),
+  .upload-button:hover,
+  .landing-search:hover { transform: translateY(-1px); }
+  .back-button:hover { transform: translateX(-2px); }
+  .key-group button:hover,
+  .icon-button:hover { transform: scale(1.08); }
+  .transport-btn:hover { transform: scale(1.05); }
 }
