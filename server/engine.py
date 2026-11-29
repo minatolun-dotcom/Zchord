@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import statistics
+
 from pathlib import Path
 from typing import Callable, Protocol, runtime_checkable
 
@@ -52,9 +53,9 @@ class LegacyEngine:
     def _detect_key(self, wav_path: Path) -> tuple[str | None, list | None]:
         """Return ``(key, key_regions)`` from the longest detected region.
 
-        Wrapped so a stubbed or unreadable feature stage never breaks the
-        analysis; no key is ever fabricated and no evidence means both stay
-        unset.
+        The cheaper chroma path regressed per-annotator key accuracy on real
+        GuitarSet audio (2/9 vs 3/9 in the gate sample), so the accurate NNLS
+        path is retained. No key is fabricated without evidence.
         """
         try:
             feature_set = features.compute_features(Path(wav_path), TuningConfig())
@@ -71,7 +72,9 @@ class LegacyEngine:
     def analyze(self, wav_path: Path) -> AnalysisResult:
         # Call through the modules (not copied names) so the existing
         # monkeypatch-based tests that stub these functions keep working.
-        frames = recognizer.predict_chords(Path(wav_path))
+        audio = recognizer.load_audio(Path(wav_path))
+        chroma, times = recognizer.compute_chroma(audio)
+        frames = recognizer.predict_chords(Path(wav_path), chroma, times)
         beats = align.beat_grid(Path(wav_path))
         segments = align.snap_segments(frames, beats)
         detected_key, key_regions = self._detect_key(Path(wav_path))

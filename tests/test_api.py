@@ -4,6 +4,7 @@ import re
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import numpy as np
 import pytest
 from fastapi import BackgroundTasks, HTTPException
 from fastapi.testclient import TestClient
@@ -41,8 +42,19 @@ def _stub_analysis(monkeypatch, tmp_path):
         ingest, "save_upload", lambda song_id, filename, data: wav
     )
     monkeypatch.setattr(
+        "server.recognizer.load_audio",
+        lambda path: np.zeros(22050, dtype="float32"),
+    )
+    monkeypatch.setattr(
+        "server.recognizer.compute_chroma",
+        lambda audio: (
+            np.tile(np.eye(12)[0], (2, 1)).T,
+            np.arange(2) * 0.1,
+        ),
+    )
+    monkeypatch.setattr(
         "server.recognizer.predict_chords",
-        lambda path: [FramePrediction(time=0.0, symbol="C", confidence=0.9)],
+        lambda path, *_args: [FramePrediction(time=0.0, symbol="C", confidence=0.9)],
     )
     monkeypatch.setattr("server.align.beat_grid", lambda path: [0.0])
 
@@ -195,7 +207,7 @@ def test_analysis_failure_marks_job_failed(client, monkeypatch, tmp_path):
     _stub_analysis(monkeypatch, tmp_path)
     monkeypatch.setattr(
         "server.recognizer.predict_chords",
-        lambda path: (_ for _ in ()).throw(RuntimeError("model exploded")),
+        lambda path, *_args: (_ for _ in ()).throw(RuntimeError("model exploded")),
     )
     song_id = "1" * 32
     r = client.post(

@@ -108,12 +108,12 @@ def _window_starts(frames: int, times: np.ndarray) -> tuple[list[int], int]:
     return starts, window
 
 
-def estimate_key_regions(
-    features: FeatureSet, config: TuningConfig
+def estimate_key_regions_from_chroma(
+    chroma_array: np.ndarray, times_array: np.ndarray, config: TuningConfig
 ) -> list[KeyRegion]:
-    """Return successive key regions covering the feature timeline."""
-    chroma = np.asarray(features.chroma, dtype=float)
-    times = np.asarray(features.times, dtype=float)
+    """Return successive key regions from a chroma array and its frame times."""
+    chroma = np.asarray(chroma_array, dtype=float)
+    times = np.asarray(times_array, dtype=float)
     frames = chroma.shape[1]
     if frames == 0:
         return []
@@ -192,3 +192,10 @@ def estimate_key_regions(
             )
             regions.pop(short)
     return regions
+
+
+def estimate_key_regions(
+    features: FeatureSet, config: TuningConfig
+) -> list[KeyRegion]:
+    """Return successive key regions covering the feature timeline."""
+    return estimate_key_regions_from_chroma(features.chroma, features.times, config)

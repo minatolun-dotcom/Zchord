@@ -5,7 +5,7 @@ import pytest
 import soundfile as sf
 
 from server.features import FeatureSet, compute_features
-from server.key import KeyRegion, estimate_key_regions
+from server.key import KeyRegion, estimate_key_regions, estimate_key_regions_from_chroma
 from server.tuning import TuningConfig
 
 # librosa decimates high CQT octaves; its short-input n_fft warning is benign.
@@ -60,3 +60,12 @@ def test_key_regions_minimum_duration_merges_short_runs():
 
     merged = estimate_key_regions(features, TuningConfig(min_duration_s=5.0))
     assert len(merged) == 1
+
+
+def test_key_regions_from_chroma_matches_feature_path():
+    chroma = np.zeros((12, 400), dtype=float)
+    chroma[[0, 4, 7], :200] = 1.0
+    chroma[[6, 10, 1], 200:] = 1.0
+    times = np.arange(400) * 0.01
+    features = FeatureSet(chroma, np.zeros_like(chroma), times, 0.0, np.zeros(400))
+    assert estimate_key_regions_from_chroma(chroma, times, TuningConfig()) == estimate_key_regions(features, TuningConfig())
