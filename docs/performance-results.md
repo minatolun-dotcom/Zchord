@@ -28,3 +28,24 @@ once for chord prediction, but key detection remains the dominant cost.
 
 No key-quality regression was accepted in exchange for speed. The analysis-speed
 target must be reached by the v2 NNLS work instead.
+
+## Stage 2 — v2 NNLS decimation
+
+`compute_features` now accepts `nnls_decimate` (default 1); only `NNLSV2Engine`
+passes its config value. `TuningConfig.nnls_decimate` defaults to **2**, version
+bumped to 3 so old cached v2 analyses are invalidated deterministically.
+
+Gate on 8 real GuitarSet tracks (`intermediate` fold, per-track medians):
+
+| factor | raw | transition recall | false changes/min |
+|---|---|---|---|
+| 1 (baseline) | 0.0000 | 0.8462 | 15.23 |
+| 4 | 0.0000 | 0.8231 | 17.35 |
+| **2 (chosen)** | 0.0000 | **0.8462** | 15.93 |
+
+Factor 4 lost 2.3 pp of recall, beyond the 1 pp tolerance, so it was rejected.
+Factor 2 preserves recall exactly and adds 0.7 false changes/min.
+
+Timing on the profiled 4-minute song: **nnls_v2 28.58 s** (was 41.77 s, 1.46×
+faster). The <20 s target is not yet met by v2; the learned engine remains
+4.86 s. No accuracy regression was accepted for the gain that was kept.

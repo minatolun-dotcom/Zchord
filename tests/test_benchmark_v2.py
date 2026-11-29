@@ -411,6 +411,30 @@ def test_ensure_guitarset_rejects_partial_install(monkeypatch, tmp_path: Path):
 # --- the in-runner v2 engine adapter ---------------------------------------
 
 
+def test_only_v2_engine_passes_nnls_decimation(monkeypatch, tmp_path: Path):
+    import numpy as np
+
+    from server.features import FeatureSet
+
+    wav = tmp_path / "tone.wav"
+    wav.write_bytes(b"WAV")
+    seen: list[int] = []
+
+    def fake(_path, _config, nnls_decimate=1):
+        seen.append(nnls_decimate)
+        chroma = np.tile(np.eye(12)[0], (20, 1)).T
+        return FeatureSet(chroma, chroma.copy(), np.arange(20) * 0.1, 0.0, np.zeros(20))
+
+    monkeypatch.setattr(benchmark_v2, "compute_features", fake)
+    monkeypatch.setattr(benchmark_v2, "estimate_beats", lambda *_args, **_kwargs: [0.0])
+    monkeypatch.setattr(
+        benchmark_v2, "estimate_key_regions", lambda *_args, **_kwargs: []
+    )
+
+    benchmark_v2.NNLSV2Engine().analyze(wav)
+    assert seen == [2]
+
+
 def test_v2_engine_carries_rich_evidence(monkeypatch, tmp_path: Path):
     """Wiring only: the already-tested feature/key/decoder stages stay intact."""
     import numpy as np
@@ -423,7 +447,7 @@ def test_v2_engine_carries_rich_evidence(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(
         benchmark_v2,
         "compute_features",
-        lambda _path, _config: FeatureSet(
+        lambda _path, _config, **_kwargs: FeatureSet(
             chroma=np.tile(np.eye(12)[0], (20, 1)).T,
             bass_chroma=np.tile(np.eye(12)[0], (20, 1)).T,
             times=np.arange(20) * 0.1,

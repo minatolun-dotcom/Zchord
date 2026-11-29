@@ -72,7 +72,7 @@ def test_get_engine_selects_nnls_v2_and_it_is_working(monkeypatch, tmp_path):
     monkeypatch.setattr(
         benchmark_v2,
         "compute_features",
-        lambda _path, _config: FeatureSet(
+        lambda _path, _config, **_kwargs: FeatureSet(
             chroma=chroma,
             bass_chroma=chroma.copy(),
             times=np.arange(20) * 0.1,
@@ -172,7 +172,7 @@ def test_legacy_engine_populates_key(monkeypatch, tmp_path):
     monkeypatch.setattr("server.align.beat_grid", lambda _path: [0.0, 0.5, 1.0, 1.5])
     monkeypatch.setattr(
         "server.features.compute_features",
-        lambda _path, _config: FeatureSet(
+        lambda _path, _config, **_kwargs: FeatureSet(
             chroma=np.tile(np.eye(12)[0], (20, 1)).T,
             bass_chroma=np.tile(np.eye(12)[0], (20, 1)).T,
             times=np.arange(20) * 0.1,
@@ -226,7 +226,7 @@ def test_legacy_engine_leaves_key_null_when_no_regions(monkeypatch, tmp_path):
     monkeypatch.setattr("server.align.beat_grid", lambda _path: [0.0, 0.5, 1.0, 1.5])
     monkeypatch.setattr(
         "server.features.compute_features",
-        lambda _path, _config: FeatureSet(
+        lambda _path, _config, **_kwargs: FeatureSet(
             chroma=np.tile(np.eye(12)[0], (20, 1)).T,
             bass_chroma=np.tile(np.eye(12)[0], (20, 1)).T,
             times=np.arange(20) * 0.1,

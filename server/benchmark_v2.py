@@ -217,7 +217,9 @@ class NNLSV2Engine:
 
     def analyze(self, wav_path: Path) -> AnalysisResult:
         wav_path = Path(wav_path)
-        features = compute_features(wav_path, self.config)
+        features = compute_features(
+            wav_path, self.config, nnls_decimate=self.config.nnls_decimate
+        )
         regions = estimate_key_regions(features, self.config)
         labels = decode(features, regions, self.config)
         beats = estimate_beats(wav_path, BEAT_METHOD)
