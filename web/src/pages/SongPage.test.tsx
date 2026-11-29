@@ -218,7 +218,7 @@ describe("SongPage", () => {
     });
 
     renderSong();
-    await screen.findByRole("button", { name: "Change chord G at 0:00" });
+    await screen.findByRole("button", { name: "Change chord GM7 at 0:00" });
     fireEvent.click(screen.getByRole("button", { name: "Beginner" }));
 
     expect((await screen.findAllByText("G")).length).toBeGreaterThan(1);
@@ -493,15 +493,15 @@ describe("SongPage", () => {
     });
 
     renderSong();
-    await screen.findByRole("button", { name: "Change chord Cmaj7 at 0:00" });
-    expect(screen.queryByText(/simplified/i)).not.toBeInTheDocument();
+    await screen.findByRole("button", { name: "Change chord CM7 at 0:00" });
+    expect(screen.getByText(/simplified for intermediate/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Beginner" }));
     expect(await screen.findByRole("button", { name: "Change chord C at 0:00" })).toBeInTheDocument();
     expect(screen.getByText(/simplified for beginner/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Intermediate" }));
-    expect(await screen.findByRole("button", { name: "Change chord Cmaj7 at 0:00" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Change chord CM7 at 0:00" })).toBeInTheDocument();
     expect(mocks.getSong).toHaveBeenCalledTimes(1);
   });
 
@@ -517,7 +517,7 @@ describe("SongPage", () => {
     });
 
     renderSong();
-    await screen.findByRole("button", { name: "Change chord D# at 0:00" });
+    await screen.findByRole("button", { name: "Change chord EbM7 at 0:00" });
     fireEvent.click(screen.getByRole("button", { name: "Beginner" }));
 
     expect(await screen.findByRole("button", { name: "Change chord Eb at 0:00" })).toBeInTheDocument();
