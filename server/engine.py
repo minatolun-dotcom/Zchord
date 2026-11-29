@@ -123,11 +123,19 @@ def _hybrid_factory() -> EngineProtocol:
     return HybridEngine()
 
 
+def _learned_factory() -> EngineProtocol:
+    """Build the opt-in locally trained engine (no torch import at startup)."""
+    from server.learned_engine import LearnedEngine
+
+    return LearnedEngine()
+
+
 _ENGINE_FACTORIES: dict[str, Callable[[], EngineProtocol]] = {
     "legacy": LegacyEngine,
     "nnls_v2": _nnls_v2_factory,
     "btc": _btc_factory,
     "hybrid": _hybrid_factory,
+    "learned": _learned_factory,
 }
 
 
