@@ -532,8 +532,18 @@ def test_comparison_factories_include_btc_with_stub_checkpoint(
 def test_promotion_gate_accepts_brief_example():
     """Three pp raw gain with a 0.5 pp recall loss clears the design thresholds."""
     results = {
-        "legacy": {"raw_vocabulary_accuracy": 0.70, "transition_recall": 0.80},
-        "btc": {"raw_vocabulary_accuracy": 0.73, "transition_recall": 0.795},
+        "legacy": {
+            "raw_vocabulary_accuracy": 0.70,
+            "transition_recall": 0.80,
+            "false_changes_per_minute": 10.0,
+            "timestamp_median_ms": 200.0,
+        },
+        "btc": {
+            "raw_vocabulary_accuracy": 0.73,
+            "transition_recall": 0.795,
+            "false_changes_per_minute": 10.0,
+            "timestamp_median_ms": 200.0,
+        },
     }
 
     assert benchmark_v2.promotion_gate(results) is True
@@ -542,8 +552,18 @@ def test_promotion_gate_accepts_brief_example():
 def test_promotion_gate_accepts_exact_boundaries():
     """At least +2 pp raw and at most -1 pp recall are sufficient."""
     results = {
-        "legacy": {"raw_vocabulary_accuracy": 0.70, "transition_recall": 0.80},
-        "btc": {"raw_vocabulary_accuracy": 0.72, "transition_recall": 0.79},
+        "legacy": {
+            "raw_vocabulary_accuracy": 0.70,
+            "transition_recall": 0.80,
+            "false_changes_per_minute": 10.0,
+            "timestamp_median_ms": 200.0,
+        },
+        "btc": {
+            "raw_vocabulary_accuracy": 0.72,
+            "transition_recall": 0.79,
+            "false_changes_per_minute": 10.0,
+            "timestamp_median_ms": 200.0,
+        },
     }
 
     assert benchmark_v2.promotion_gate(results) is True
@@ -552,8 +572,18 @@ def test_promotion_gate_accepts_exact_boundaries():
 def test_promotion_gate_accepts_exact_two_pp_boundary_at_other_baselines():
     """Binary float noise must not reject a true two-decimal 0.68 -> 0.70 gain."""
     results = {
-        "legacy": {"raw_vocabulary_accuracy": 0.68, "transition_recall": 0.80},
-        "btc": {"raw_vocabulary_accuracy": 0.70, "transition_recall": 0.80},
+        "legacy": {
+            "raw_vocabulary_accuracy": 0.68,
+            "transition_recall": 0.80,
+            "false_changes_per_minute": 10.0,
+            "timestamp_median_ms": 200.0,
+        },
+        "btc": {
+            "raw_vocabulary_accuracy": 0.70,
+            "transition_recall": 0.80,
+            "false_changes_per_minute": 10.0,
+            "timestamp_median_ms": 200.0,
+        },
     }
 
     assert benchmark_v2.promotion_gate(results) is True
@@ -609,6 +639,8 @@ def test_promotion_gate_reads_run_comparison_metric_shape():
                     "metrics": {
                         "raw_vocabulary_accuracy": 0.70,
                         "transition_recall": 0.80,
+                        "false_changes_per_minute": 10.0,
+                        "timestamp_median_ms": 200.0,
                     }
                 }
             }
@@ -619,6 +651,8 @@ def test_promotion_gate_reads_run_comparison_metric_shape():
                     "metrics": {
                         "raw_vocabulary_accuracy": 0.73,
                         "transition_recall": 0.795,
+                        "false_changes_per_minute": 10.0,
+                        "timestamp_median_ms": 200.0,
                     }
                 }
             }
@@ -670,3 +704,58 @@ def test_blocked_report_records_gate_and_guitarset_only_scope(
     assert "promotion gate" in report.lower()
     assert "NOT PROMOTED" in report
     assert "accuracy-v2-decision.md" in report  # generated reruns keep the pointer
+
+
+def test_main_summarizes_engines_without_a_beats_status(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(benchmark_v2, "ROOT", tmp_path)
+    monkeypatch.setattr(
+        benchmark_v2,
+        "run_comparison",
+        lambda *args, **kwargs: {
+            "legacy": {"status": "ok"},
+            "beats": {
+                "track": {"tracks": 0, "median": None},
+                "plp": {"tracks": 0, "median": None},
+            },
+        },
+    )
+    benchmark_v2.main()
+    assert "legacy=ok" in capsys.readouterr().out
+
+
+def test_gate_requires_false_changes_and_timestamp_non_regression():
+    base = {
+        "raw_vocabulary_accuracy": 0.10,
+        "transition_recall": 0.80,
+        "false_changes_per_minute": 10.0,
+        "timestamp_median_ms": 200.0,
+    }
+    cand = {**base, "raw_vocabulary_accuracy": 0.13}
+    assert benchmark_v2.promotion_gate(
+        {
+            "legacy": {"modes": {"intermediate": {"metrics": base}}},
+            "btc": {"modes": {"intermediate": {"metrics": cand}}},
+        }
+    ) is True
+    worse = {**cand, "false_changes_per_minute": 10.1}
+    assert benchmark_v2.promotion_gate(
+        {
+            "legacy": {"modes": {"intermediate": {"metrics": base}}},
+            "btc": {"modes": {"intermediate": {"metrics": worse}}},
+        }
+    ) is False
+
+
+def test_gate_accepts_any_candidate_engine_not_only_btc():
+    base = {
+        "raw_vocabulary_accuracy": 0.10,
+        "transition_recall": 0.80,
+        "false_changes_per_minute": 10.0,
+        "timestamp_median_ms": 200.0,
+    }
+    cand = {**base, "raw_vocabulary_accuracy": 0.12}
+    results = {
+        "legacy": {"modes": {"intermediate": {"metrics": base}}},
+        "hybrid": {"modes": {"intermediate": {"metrics": cand}}},
+    }
+    assert benchmark_v2.promotion_gate(results) is True
