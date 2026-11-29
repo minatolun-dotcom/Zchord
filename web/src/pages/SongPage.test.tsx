@@ -347,6 +347,7 @@ describe("SongPage", () => {
     renderSong();
     await screen.findByRole("button", { name: "Change chord C at 0:00" });
     fireEvent.click(screen.getByRole("button", { name: /transpose up/i }));
+    fireEvent.click(screen.getByRole("tab", { name: "Capo" }));
     fireEvent.click(screen.getByRole("button", { name: /capo up/i }));
     expect(await screen.findByRole("button", { name: "Change chord D at 0:00" })).toBeInTheDocument();
 
@@ -391,6 +392,7 @@ describe("SongPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /transpose up/i }));
     expect(await screen.findByRole("button", { name: "Change chord C# at 0:00" })).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole("tab", { name: "Capo" }));
     fireEvent.click(screen.getByRole("button", { name: /capo up/i }));
     expect(await screen.findByRole("button", { name: "Change chord D at 0:00" })).toBeInTheDocument();
   });
@@ -399,6 +401,7 @@ describe("SongPage", () => {
     renderSong();
     await screen.findByRole("button", { name: "Change chord C at 0:00" });
 
+    fireEvent.click(screen.getByRole("tab", { name: "Capo" }));
     fireEvent.click(screen.getByRole("button", { name: /capo up/i }));
 
     expect(await screen.findByRole("button", { name: "Change chord C# at 0:00" })).toBeInTheDocument();

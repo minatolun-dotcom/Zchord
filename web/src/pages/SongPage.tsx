@@ -18,6 +18,7 @@ import ModeSwitch, {
 import Player, { formatTime } from "../components/Player";
 import SiteHeader from "../components/SiteHeader";
 import StatusBadge from "../components/StatusBadge";
+import TransposeControl from "../components/TransposeControl";
 import Waveform from "../components/Waveform";
 import { romanFor, METER_CONFIDENCE_THRESHOLD } from "../romanNumerals";
 import MatchStrength from "../components/MatchStrength";
@@ -74,6 +75,7 @@ export default function SongPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [segments, setSegments] = useState<ChordSegment[]>([]);
   const [currentTime, setCurrentTime] = useState(0);
+  const [transposeTab, setTransposeTab] = useState<"chord" | "capo">("chord");
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [correctionError, setCorrectionError] = useState<string | null>(null);
@@ -327,18 +329,15 @@ export default function SongPage() {
         </div>
 
         <div className="key-controls" aria-label="Transpose, capo and detected key">
-          <div className="key-group">
-            <span className="key-label">Transpose</span>
-            <button type="button" aria-label="Transpose down" onClick={() => setTranspose((value) => Math.max(-12, value - 1))}>−</button>
-            <strong className="mono" data-testid="key-label">{keyLabel}</strong>
-            <button type="button" aria-label="Transpose up" onClick={() => setTranspose((value) => Math.min(12, value + 1))}>+</button>
-          </div>
-          <div className="key-group">
-            <span className="key-label">Capo</span>
-            <button type="button" aria-label="Capo down" onClick={() => setCapo((value) => Math.max(0, value - 1))}>−</button>
-            <strong className="mono">{capo}</strong>
-            <button type="button" aria-label="Capo up" onClick={() => setCapo((value) => Math.min(12, value + 1))}>+</button>
-          </div>
+          <TransposeControl
+            tab={transposeTab}
+            chordShift={transpose}
+            capoShift={capo}
+            keyLabel={keyLabel}
+            onTabChange={setTransposeTab}
+            onChordShiftChange={setTranspose}
+            onCapoShiftChange={setCapo}
+          />
           <KeyBadge keyName={analysis?.key} meter={meter} />
         </div>
 
