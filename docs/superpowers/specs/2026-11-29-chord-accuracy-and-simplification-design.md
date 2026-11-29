@@ -207,3 +207,17 @@ licensed data/models.
 
 Exact module boundaries, test cases, benchmark table layout and the ordering of the
 stage-1 tasks are left to the implementation plan.
+
+## Stage 2 decisions (2026-11-29 follow-up)
+
+- **Target:** beat the measured Chord.ai research baseline on GuitarSet, not the
+  old ≥80% raw-accuracy aspiration. The baseline must be measured first with
+  the research script; its numbers are the gate.
+- **Audio:** GuitarSet's 360 human-annotated tracks plus additional downloaded
+  songs pseudo-labeled locally with the Chord.ai models. Ground truth stays
+  human annotations for scoring; pseudo-labels are training data only.
+- **Loop:** train/tune → benchmark on held-out real tracks → log metrics →
+  improve → repeat until the baseline is beaten or improvement plateaus.
+- **Constraints unchanged:** no Chord.ai code, weights or assets are committed;
+  the trained model and pseudo-labels live in gitignored `data/`; the default
+  engine still needs explicit approval to change.
