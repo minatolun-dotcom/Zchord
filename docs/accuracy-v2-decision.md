@@ -33,11 +33,15 @@ checkpoint file is present. `intermediate` medians:
 
 | metric | legacy | nnls_v2 |
 |---|---|---|
-| root_accuracy | 0.3268 | 0.2625 |
+| root_accuracy | 0.3268 | 0.2692 |
 | raw_vocabulary_accuracy | 0.0431 | 0.0000 |
-| transition_recall | 0.8000 | 0.8000 |
-| false_changes_per_minute | 23.9170 | 28.7712 |
-| timestamp_median_ms | 225.6981 | 208.2441 |
+| transition_recall | 0.8000 | 0.9231 |
+| false_changes_per_minute | 23.9170 | 52.0703 |
+| timestamp_median_ms | 225.6981 | 156.3387 |
+
+The v2 row uses `plp` beat tracking (`engine_version=2.1`): recall and
+timestamp error improved over the earlier `beat_track` run, but false changes
+per minute rose sharply. Raw accuracy is still zero, so the gate fails.
 
 **Outcome: NOT PROMOTED.** `nnls_v2` does not clear the raw-accuracy gain or the
 false-change non-regression condition. No candidate is available for BTC/hybrid
