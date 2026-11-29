@@ -20,10 +20,11 @@ class TuningConfig:
     min_duration_s: float = 0.1
     self_transition: float = 0.95
     beat_tolerance_s: float = 0.12
+    beat_snap_fraction: float = 0.25
     meter_beats: int = 4
     vocabulary_mode: str = "advanced"
     hpss: bool = False
-    version: int = 1
+    version: int = 2
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.nnls_sparsity < 1.0:
@@ -34,6 +35,8 @@ class TuningConfig:
             raise ValueError("self_transition must be in (0, 1]")
         if self.beat_tolerance_s < 0.0:
             raise ValueError("beat_tolerance_s must be non-negative")
+        if not 0.0 <= self.beat_snap_fraction <= 0.5:
+            raise ValueError("beat_snap_fraction must be in [0, 0.5]")
         if self.meter_beats < 1:
             raise ValueError("meter_beats must be at least 1")
         if self.vocabulary_mode not in DISPLAY_MODES:

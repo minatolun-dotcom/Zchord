@@ -43,6 +43,7 @@ def test_tuning_config_has_exact_versioned_knobs():
         "min_duration_s",
         "self_transition",
         "beat_tolerance_s",
+        "beat_snap_fraction",
         "meter_beats",
         "vocabulary_mode",
         "hpss",
@@ -52,10 +53,11 @@ def test_tuning_config_has_exact_versioned_knobs():
     assert config.min_duration_s == 0.1
     assert config.self_transition == 0.95
     assert config.beat_tolerance_s == 0.12
+    assert config.beat_snap_fraction == 0.25
     assert config.meter_beats == 4
     assert config.vocabulary_mode == "advanced"
     assert config.hpss is False
-    assert config.version == 1
+    assert config.version == 2
 
 
 def test_feature_arrays_are_bounded_by_wav_duration(tmp_path):

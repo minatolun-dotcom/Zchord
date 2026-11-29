@@ -5,7 +5,7 @@ import pytest
 from server.decoder import FrameLabel
 from server.tuning import TuningConfig
 
-from server.segments import build_segments
+from server.segments import build_segments, stabilize_labels
 
 
 def test_minimum_duration_merges_short_run():
@@ -47,3 +47,23 @@ def test_segment_confidence_averages_frame_margins():
     labels = [FrameLabel(0.0, "C", None, 0.2), FrameLabel(0.1, "C", None, 0.8)]
     segments = build_segments(labels, [], TuningConfig(min_duration_s=0.0))
     assert segments[0].confidence == pytest.approx(0.5)
+
+
+def test_stabilize_labels_drops_single_frame_blip():
+    labels = [FrameLabel(t, s, None, 0.9) for t, s in ((0, "C"), (0.01, "G"), (0.02, "C"))]
+    assert [label.symbol for label in stabilize_labels(labels)] == ["C", "C", "C"]
+
+
+def test_adaptive_min_duration_keeps_one_beat_chord_at_fast_tempo():
+    beats = [0.0, 0.3, 0.6, 0.9]
+    times = (0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8)
+    labels = [FrameLabel(t, "C" if t < 0.6 else "G", None, 0.9) for t in times]
+    segments = build_segments(labels, beats, TuningConfig())
+    assert [segment.chord for segment in segments] == ["C", "G"]
+
+
+def test_snap_tolerance_is_a_quarter_of_the_beat_period():
+    beats = [0.0, 0.5, 1.0, 1.5]
+    labels = [FrameLabel(t, "C" if t < 0.61 else "G", None, 0.9) for t in (0.0, 0.3, 0.61, 0.9)]
+    segments = build_segments(labels, beats, TuningConfig())
+    assert segments[1].start == 0.5

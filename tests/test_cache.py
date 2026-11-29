@@ -49,7 +49,7 @@ def test_cache_key_tracks_audio_and_config_version_but_not_display_mode(tmp_path
     other_audio = tmp_path / "b.wav"
     other_audio.write_bytes(b"y")
     assert baseline != cache.cache_key(other_audio, "legacy", "1", advanced)
-    assert baseline != cache.cache_key(wav, "legacy", "1", TuningConfig(version=2))
+    assert baseline != cache.cache_key(wav, "legacy", "1", TuningConfig(version=3))
 
     # Display mode is a view-time mapping: it cannot invalidate an analysis.
     beginner = TuningConfig(vocabulary_mode="beginner")
