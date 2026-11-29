@@ -11,10 +11,14 @@ feature or an accuracy claim about Zchord.
 from __future__ import annotations
 
 import argparse
+import bisect
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from server.simplify import fold_symbol
 
@@ -62,6 +66,45 @@ def build_features(
         ]
     )
     return groups[:, None, :, :].astype("float32")
+
+
+def smooth_labels(labels: list[str], kernel: int = 9) -> list[str]:
+    """Majority-filter a label timeline with edge-padded windows."""
+    if not labels or kernel < 1:
+        return list(labels)
+    half = kernel // 2
+    padded = [labels[0]] * half + labels + [labels[-1]] * half
+    return [
+        max(window, key=window.count)
+        for window in (padded[index : index + kernel] for index in range(len(labels)))
+    ]
+
+
+def frame_accuracy(
+    predicted: list[tuple[float, str]], truth: list[tuple[float, str]]
+) -> tuple[float, float]:
+    """Return (raw, simple9) accuracy with time-based segment matching."""
+    if not predicted or not truth:
+        return 0.0, 0.0
+    ordered = sorted(truth, key=lambda item: item[0])
+    starts = [item[0] for item in ordered]
+    used: set[int] = set()
+    raw_hits = 0
+    simple_hits = 0
+    for time, symbol in predicted:
+        index = bisect.bisect_right(starts, time) - 1
+        if index < 0:
+            continue
+        annotated = ordered[index][1]
+        used.add(index)
+        if symbol == annotated:
+            raw_hits += 1
+        if fold_symbol(symbol) == fold_symbol(annotated):
+            simple_hits += 1
+    total = len(predicted) + max(0, len(truth) - len(used))
+    if total == 0:
+        return 0.0, 0.0
+    return raw_hits / total, simple_hits / total
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -118,7 +161,12 @@ def main(argv: list[str] | None = None) -> int:
 
     from server.importer import import_annotations
 
-    scores: list[float] = []
+    step_seconds = (
+        int(args.get("group_hop_frame_number", 8))
+        * int(args.get("mel_hop_length", 256))
+        / int(args.get("resample_freq", 16000))
+    )
+    scores: list[tuple[float, float]] = []
     for wav in sorted(Path(paths[7]).rglob("*.wav")):
         audio, sample_rate = __import__("soundfile").read(wav, dtype="float32", always_2d=True)
         mono = audio.mean(axis=1)
@@ -127,33 +175,28 @@ def main(argv: list[str] | None = None) -> int:
 
             mono = librosa.resample(mono, orig_sr=sample_rate, target_sr=16000)
         features = build_features(mono, args, mel_filter, window)
-        predictions: list[str] = []
-        for start in range(0, len(features), 400):
+        accumulated = np.zeros((len(features), 744), dtype="float32")
+        counts = np.zeros(len(features), dtype="float32")
+        for start in range(0, len(features), 200):  # 50 % overlap voting
             block = features[start : start + 400]
             if len(block) < 400:
                 block = np.pad(block, ((0, 400 - len(block)), (0, 0), (0, 0), (0, 0)))
             interpreter.set_tensor(input_details["index"], block[None])
             interpreter.invoke()
             logits = interpreter.get_tensor(output_details["index"])[0]
-            predictions.extend(
-                decode_label(int(index), labels) for index in logits.argmax(axis=-1)
-            )
+            length = min(400, len(features) - start)
+            accumulated[start : start + length] += logits[:length]
+            counts[start : start + length] += 1
+        counts[counts == 0] = 1
+        voted = (accumulated / counts[:, None]).argmax(axis=-1)
+        smooth = smooth_labels([decode_label(int(index), labels) for index in voted])
+        predictions = [(index * step_seconds, symbol) for index, symbol in enumerate(smooth)]
         for jams in sorted(Path(paths[8]).rglob("*.jams")):
             if jams.stem not in wav.stem and wav.stem.removesuffix("_mic") != jams.stem:
                 continue
             for record in import_annotations(jams):
-                truth = [fold_symbol(segment.chord) for segment in record.segments]
-                predicted = [fold_symbol(symbol) for symbol in predictions]
-                pairs = min(len(truth), len(predicted))
-                if pairs:
-                    scores.append(
-                        sum(
-                            1
-                            for index in range(pairs)
-                            if truth[index] == predicted[index]
-                        )
-                        / pairs
-                    )
+                truth = [(segment.start, segment.chord) for segment in record.segments]
+                scores.append(frame_accuracy(predictions, truth))
                 break
             break
 
@@ -162,12 +205,25 @@ def main(argv: list[str] | None = None) -> int:
         "",
         "> Not a Zchord accuracy claim. The app's native postprocessing thresholds",
         "> were not recovered; window stitching and smoothing here are our own.",
+        "> Predictions are matched to annotations by time, but each 0.128 s step",
+        "> is scored once; this is still an approximate baseline.",
         "> Model files are external and are never committed or shipped.",
         "",
         f"Tracks scored: {len(scores)}",
         "",
-        f"Mean frame accuracy: {float(np.mean(scores)) if scores else 'BLOCKED'}",
-        "",
+        "| fold | mean accuracy | median accuracy |",
+        "|---|---|---|",
     ]
+    for index, name in enumerate(("raw", "simple9")):
+        fold_scores = [entry[index] for entry in scores]
+        report.append(
+            f"| {name} | {float(np.mean(fold_scores)) if fold_scores else 'BLOCKED'} | "
+            f"{float(np.median(fold_scores)) if fold_scores else 'BLOCKED'} |"
+        )
+    report.append("")
     Path(values.output).write_text("\n".join(report), encoding="utf-8")
     return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
