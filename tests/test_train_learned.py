@@ -54,6 +54,23 @@ def test_load_examples_maps_steps_to_folded_labels(tmp_path):
     assert len(set(int(label) for label in labels)) >= 2
 
 
+def test_split_tracks_uses_committed_manifests(tmp_path, monkeypatch):
+    from server.splits import SplitManifest
+    import scripts.train_learned as trainer
+
+    monkeypatch.setattr(
+        "server.splits.load_splits",
+        lambda: SplitManifest(train=["a"], validation=["b"], test=["c"]),
+    )
+    audio = tmp_path / "audio"
+    audio.mkdir()
+    for name in ("a", "b", "c"):
+        (audio / f"{name}_mic.wav").write_bytes(b"RIFF")
+    train, test = trainer._split_tracks(audio)
+    assert [path.stem for path in train] == ["a_mic"]
+    assert [path.stem for path in test] == ["c_mic"]
+
+
 def test_model_forward_and_one_training_epoch(tmp_path):
     import torch
 

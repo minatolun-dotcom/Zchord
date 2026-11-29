@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import bisect
 import json
 import sys
 from pathlib import Path
@@ -12,10 +11,10 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from scripts.chordai_baseline import frame_accuracy
 from scripts.train_learned import _split_tracks, load_examples, train_epoch
 from server.importer import import_annotations
 from server.learned_model import build_model, predict_symbols
-from server.simplify import fold_symbol
 
 TARGET_MARGIN = 0.20
 LOG_PATH = Path(__file__).resolve().parents[1] / "docs" / "accuracy-iterations.md"
@@ -28,7 +27,8 @@ def should_stop(history: list[dict], baseline: dict, patience: int = 2) -> bool:
     target = float(baseline.get("simple9") or 0.0) + TARGET_MARGIN
     if history[-1]["simple9"] >= target:
         return True
-    if len(history) < patience:
+    patience = max(2, patience)
+    if len(history) <= patience:
         return False
     recent = history[-patience:]
     gains = [
@@ -39,27 +39,23 @@ def should_stop(history: list[dict], baseline: dict, patience: int = 2) -> bool:
 
 
 def evaluate(model, wavs: list[Path], annotation_dir: Path, args: dict, mel, window, step: float) -> float:
-    hits = 0
-    total = 0
+    """Median simple9 accuracy over every annotator on every held-out track."""
+    scores: list[float] = []
     for wav in wavs:
         jams = Path(annotation_dir) / (wav.stem.removesuffix("_mic") + ".jams")
         if not jams.exists():
             continue
         features, _ = load_examples(wav, jams, args, mel, window)
         symbols = predict_symbols(model, features)
-        records = import_annotations(jams)
-        if not records:
-            continue
-        segments = sorted((segment.start, segment.chord) for segment in records[0].segments)
-        starts = [segment[0] for segment in segments]
-        for index, symbol in enumerate(symbols):
-            position = bisect.bisect_right(starts, index * step) - 1
-            if position < 0:
-                continue
-            total += 1
-            if fold_symbol(symbol) == fold_symbol(segments[position][1]):
-                hits += 1
-    return hits / total if total else 0.0
+        predicted = [(index * step, symbol) for index, symbol in enumerate(symbols)]
+        for record in import_annotations(jams):
+            truth = [
+                (segment.start, segment.end, segment.chord)
+                for segment in record.segments
+            ]
+            _raw, simple = frame_accuracy(predicted, truth)
+            scores.append(simple)
+    return float(np.median(scores)) if scores else 0.0
 
 
 def log_iteration(row: dict) -> None:
@@ -90,9 +86,7 @@ def run_iteration(config: dict) -> dict:
     args = json.loads(Path(config["args"]).read_text(encoding="utf-8"))
     mel = np.load(config["mel"], allow_pickle=False)
     window = np.load(config["window"], allow_pickle=False)
-    train, held_out = _split_tracks(
-        Path(config["audio_dir"]), config["train_tracks"], config["seed"]
-    )
+    train, held_out = _split_tracks(Path(config["audio_dir"]))
     features_list, labels_list = [], []
     for wav in train:
         jams = Path(config["annotation_dir"]) / (wav.stem.removesuffix("_mic") + ".jams")
@@ -106,8 +100,10 @@ def run_iteration(config: dict) -> dict:
     features = np.concatenate(features_list)
     labels = np.concatenate(labels_list)
     model = build_model()
+    import torch
+    optimizer = torch.optim.Adam(model.parameters(), lr=config["lr"])
     for _ in range(config["epochs"]):
-        train_epoch(model, features, labels, lr=config["lr"])
+        train_epoch(model, features, labels, lr=config["lr"], optimizer=optimizer)
     step = (
         int(args.get("group_hop_frame_number", 8))
         * int(args.get("mel_hop_length", 256))
@@ -118,7 +114,8 @@ def run_iteration(config: dict) -> dict:
     )
     checkpoint = Path(config["output"])
     checkpoint.parent.mkdir(parents=True, exist_ok=True)
-    torch.save(model.state_dict(), checkpoint)
+    if accuracy >= float(config.get("best", 0.0)):
+        torch.save(model.state_dict(), checkpoint)
     row = {
         "iteration": config["iteration"],
         "seed": config["seed"],
@@ -143,11 +140,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--baseline", type=float, default=0.0915)
     parser.add_argument("--iterations", type=int, default=3)
     parser.add_argument("--patience", type=int, default=2)
-    parser.add_argument("--train-tracks", type=int, default=300)
     values = parser.parse_args(argv)
     history: list[dict] = []
+    best = 0.0
     for iteration in range(1, values.iterations + 1):
         config = {
+            "best": best,
             "iteration": iteration,
             "audio_dir": values.audio_dir,
             "annotation_dir": values.annotation_dir,
@@ -156,7 +154,6 @@ def main(argv: list[str] | None = None) -> int:
             "window": values.window,
             "output": values.output,
             "baseline": values.baseline,
-            "train_tracks": values.train_tracks,
             "seed": iteration - 1,
             "epochs": 2 + iteration,
             "lr": 1e-3 / iteration,
@@ -169,6 +166,7 @@ def main(argv: list[str] | None = None) -> int:
         if row["status"] == "BLOCKED":
             break
         history.append(row)
+        best = max(best, row["simple9"])
         if should_stop(history, {"simple9": values.baseline}, values.patience):
             print("stopping: target met or improvement plateaued")
             break

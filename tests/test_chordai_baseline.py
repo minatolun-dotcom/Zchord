@@ -23,6 +23,13 @@ def test_frame_accuracy_folds_enharmonics_and_extensions():
     assert raw < 1.0 and simple == 1.0
 
 
+def test_frame_accuracy_respects_segment_end():
+    raw, simple = frame_accuracy(
+        [(0.2, "G")], [(0.0, 0.1, "C")]
+    )
+    assert raw == 0.0 and simple == 0.0
+
+
 def test_smooth_labels_removes_single_step_blip():
     labels = ["C"] * 5 + ["G"] + ["C"] * 5
     assert set(smooth_labels(labels, kernel=3)) == {"C"}

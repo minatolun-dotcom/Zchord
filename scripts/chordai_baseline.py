@@ -58,7 +58,13 @@ def frame_accuracy(
         index = bisect.bisect_right(starts, time) - 1
         if index < 0:
             continue
-        annotated = ordered[index][1]
+        item = ordered[index]
+        end = item[1] if len(item) == 3 else (
+            starts[index + 1] if index + 1 < len(starts) else float("inf")
+        )
+        if not (item[0] <= time < end):
+            continue
+        annotated = item[2] if len(item) == 3 else item[1]
         used.add(index)
         if symbol == annotated:
             raw_hits += 1
@@ -158,9 +164,11 @@ def main(argv: list[str] | None = None) -> int:
             if jams.stem not in wav.stem and wav.stem.removesuffix("_mic") != jams.stem:
                 continue
             for record in import_annotations(jams):
-                truth = [(segment.start, segment.chord) for segment in record.segments]
-                scores.append(frame_accuracy(predictions, truth))
-                break
+                truth = [
+                    (segment.start, segment.end, segment.chord)
+                    for segment in record.segments
+                ]
+                scores.append((frame_accuracy(predictions, truth), record.annotator_id))
             break
 
     report = [
@@ -178,10 +186,19 @@ def main(argv: list[str] | None = None) -> int:
         "|---|---|---|",
     ]
     for index, name in enumerate(("raw", "simple9")):
-        fold_scores = [entry[index] for entry in scores]
+        fold_scores = [entry[0][index] for entry in scores]
         report.append(
             f"| {name} | {float(np.mean(fold_scores)) if fold_scores else 'BLOCKED'} | "
             f"{float(np.median(fold_scores)) if fold_scores else 'BLOCKED'} |"
+        )
+    report.extend(["", "Per-annotator simple9 medians:", ""])
+    by_annotator: dict[str, list[float]] = {}
+    for (raw, simple), annotator in scores:
+        by_annotator.setdefault(annotator, []).append(simple)
+    for annotator, annotator_scores in sorted(by_annotator.items()):
+        report.append(
+            f"- {annotator}: {float(np.median(annotator_scores)):.4f} "
+            f"({len(annotator_scores)} tracks)"
         )
     report.append("")
     Path(values.output).write_text("\n".join(report), encoding="utf-8")

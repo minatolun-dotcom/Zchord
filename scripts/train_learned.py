@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import argparse
-import bisect
 import json
-import random
 import sys
 from pathlib import Path
 
@@ -70,11 +68,12 @@ def load_examples(
     return features.astype("float32"), np.asarray(labels, dtype="int64")
 
 
-def train_epoch(model, features, labels, lr: float = 1e-3) -> float:
+def train_epoch(model, features, labels, lr: float = 1e-3, optimizer=None) -> float:
     import torch
     from torch import nn
 
-    optimizer = torch.optim.Adam(model.parameters(), lr=lr)
+    if optimizer is None:
+        optimizer = torch.optim.Adam(model.parameters(), lr=lr)
     criterion = nn.CrossEntropyLoss()
     model.train()
     total = 0.0
@@ -89,11 +88,22 @@ def train_epoch(model, features, labels, lr: float = 1e-3) -> float:
     return total / max(1, len(features))
 
 
-def _split_tracks(audio_dir: Path, count: int, seed: int) -> tuple[list[Path], list[Path]]:
-    tracks = sorted(audio_dir.rglob("*.wav"))
-    rng = random.Random(seed)
-    rng.shuffle(tracks)
-    return tracks[:count], tracks[count:]
+def _split_tracks(audio_dir: Path) -> tuple[list[Path], list[Path]]:
+    """Use the committed split manifests — never reshuffle test tracks."""
+    from server.splits import load_splits
+
+    manifest = load_splits()
+    train_ids = set(manifest.train)
+    test_ids = set(manifest.test)
+    train: list[Path] = []
+    test: list[Path] = []
+    for wav in sorted(audio_dir.rglob("*.wav")):
+        track_id = wav.stem.removesuffix("_mic")
+        if track_id in train_ids:
+            train.append(wav)
+        elif track_id in test_ids:
+            test.append(wav)
+    return train, test
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -105,15 +115,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--window", required=True)
     parser.add_argument("--output", required=True)
     parser.add_argument("--epochs", type=int, default=3)
-    parser.add_argument("--train-tracks", type=int, default=300)
-    parser.add_argument("--seed", type=int, default=0)
     values = parser.parse_args(argv)
     args = json.loads(Path(values.args).read_text(encoding="utf-8"))
     mel = np.load(values.mel_filter, allow_pickle=False)
     window = np.load(values.window, allow_pickle=False)
-    train, held_out = _split_tracks(
-        Path(values.audio_dir), values.train_tracks, values.seed
-    )
+    train, held_out = _split_tracks(Path(values.audio_dir))
     features_list: list[np.ndarray] = []
     labels_list: list[np.ndarray] = []
     for wav in train:
@@ -129,34 +135,34 @@ def main(argv: list[str] | None = None) -> int:
     features = np.concatenate(features_list)
     labels = np.concatenate(labels_list)
     model = build_model()
+    import torch
+    optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
     for epoch in range(values.epochs):
-        loss = train_epoch(model, features, labels)
+        loss = train_epoch(model, features, labels, optimizer=optimizer)
         print(f"epoch {epoch + 1}: loss={loss:.4f}")
 
-    hits = 0
-    total = 0
+    from scripts.chordai_baseline import frame_accuracy
+
+    scores: list[float] = []
     step = _step_seconds(args)
-    for wav in held_out[:20]:
+    for wav in held_out:
         jams = Path(values.annotation_dir) / (wav.stem.removesuffix("_mic") + ".jams")
         if not jams.exists():
             continue
         held_features, _ = load_examples(wav, jams, args, mel, window)
-        predicted = predict_symbols(model, held_features)
-        records = import_annotations(jams)
-        if not records:
-            continue
-        segments = sorted((segment.start, segment.chord) for segment in records[0].segments)
-        truth = [segment[1] for segment in segments]
-        starts = [segment[0] for segment in segments]
-        for index, symbol in enumerate(predicted):
-            position = bisect.bisect_right(starts, index * step) - 1
-            if position < 0:
-                continue
-            total += 1
-            if fold_symbol(symbol) == fold_symbol(truth[position]):
-                hits += 1
-    accuracy = hits / total if total else 0.0
-    print(f"held-out simple9 frame accuracy: {accuracy:.4f} over {total} steps")
+        predicted = [
+            (index * step, symbol)
+            for index, symbol in enumerate(predict_symbols(model, held_features))
+        ]
+        for record in import_annotations(jams):
+            truth = [
+                (segment.start, segment.end, segment.chord)
+                for segment in record.segments
+            ]
+            _raw, simple = frame_accuracy(predicted, truth)
+            scores.append(simple)
+    accuracy = float(np.median(scores)) if scores else 0.0
+    print(f"held-out simple9 frame accuracy: {accuracy:.4f} over {len(scores)} annotator streams")
     Path(values.output).parent.mkdir(parents=True, exist_ok=True)
     import torch
 

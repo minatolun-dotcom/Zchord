@@ -221,3 +221,20 @@ stage-1 tasks are left to the implementation plan.
 - **Constraints unchanged:** no Chord.ai code, weights or assets are committed;
   the trained model and pseudo-labels live in gitignored `data/`; the default
   engine still needs explicit approval to change.
+
+### Stage 2 descope / corrections (after review)
+
+The first stage-2 run used a random 300/60 split and reported 0.4603 simple9;
+that ignored the committed split manifests and trained on 70 of the 81 canonical
+test tracks, so the claim was withdrawn. With the canonical split (247 train /
+32 validation / 81 test), per-annotator time-aligned scoring and all test tracks,
+the measured result is **0.3109 simple9 median** against a Chord.ai research
+baseline of **0.0913 mean simple9** (per-annotator medians 0.0077 / 0.0000).
+
+The loop stopped on iteration 1 because the target (baseline + 20 pp) was met.
+The following planned items are explicitly descoped from stage 2 and remain
+candidates for a later pass: downloading/pseudo-labeling extra songs, ±8-semitone
+and EQ/reverb augmentation, BiLSTM/bass/beat heads, and logging transition
+recall, false-change, timestamp and beat-F1 per iteration. The loop log records
+only simple9 and states so. The user chose GuitarSet + downloaded songs, but
+GuitarSet alone met the target; the download path was therefore deferred.

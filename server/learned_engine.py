@@ -79,8 +79,10 @@ class LearnedEngine:
             * int(args.get("mel_hop_length", 256))
             / int(args.get("resample_freq", 16000))
         )
+        # No calibrated confidence is available from argmax decoding; use the
+        # repo's neutral no-evidence floor rather than inventing a score.
         labels = [
-            FrameLabel(index * step, symbol, None, 0.5)
+            FrameLabel(index * step, symbol, None, 0.0)
             for index, symbol in enumerate(symbols)
         ]
         beats = estimate_beats(Path(wav_path), BEAT_METHOD)
