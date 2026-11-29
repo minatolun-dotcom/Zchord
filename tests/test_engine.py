@@ -90,6 +90,30 @@ def test_get_engine_selects_nnls_v2_and_it_is_working(monkeypatch, tmp_path):
     assert result.match_strength is not None
 
 
+def test_legacy_key_uses_default_decimation_factor(monkeypatch, tmp_path):
+    import numpy as np
+
+    import server.engine as engine_module
+    from server.features import FeatureSet
+
+    wav = tmp_path / "audio.wav"
+    wav.write_bytes(b"WAV")
+    seen: list[dict] = []
+
+    def fake_features(_path, _config, **kwargs):
+        seen.append(kwargs)
+        chroma = np.tile(np.eye(12)[0], (20, 1)).T
+        return FeatureSet(chroma, chroma.copy(), np.arange(20) * 0.1, 0.0, np.zeros(20))
+
+    monkeypatch.setattr(engine_module.features, "compute_features", fake_features)
+    monkeypatch.setattr(
+        engine_module.key, "estimate_key_regions", lambda *_args, **_kwargs: []
+    )
+    monkeypatch.setattr(engine_module.align, "beat_grid", lambda _path: [0.0, 0.5])
+    engine_module.LegacyEngine().analyze(wav)
+    assert seen == [{}]
+
+
 def test_legacy_key_keeps_nnls_path_after_gate_regression(monkeypatch, tmp_path):
     import numpy as np
 

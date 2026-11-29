@@ -457,6 +457,21 @@ describe("SongPage", () => {
     expect(screen.getByTestId("key-label")).toHaveTextContent("D");
   });
 
+  it("moves the active bar cell and aria-current after a seek across a bar", async () => {
+    const { container } = renderSong();
+    await screen.findByRole("button", { name: "Change chord C at 0:00" });
+    const first = container.querySelector(".bar-cell.is-active") as HTMLElement;
+    expect(first).toHaveAttribute("aria-current", "step");
+
+    const audio = container.querySelector("audio");
+    if (!audio) throw new Error("audio element missing");
+    audio.currentTime = 2.5;
+    fireEvent.timeUpdate(audio);
+    const active = container.querySelector(".bar-cell.is-active") as HTMLElement;
+    expect(active.textContent).toBe("G");
+    expect(active).toHaveAttribute("aria-current", "step");
+  });
+
   it("shows a bar-numbered chord console with a bottom panel", async () => {
     const { container } = renderSong();
     await screen.findByRole("button", { name: "Change chord C at 0:00" });

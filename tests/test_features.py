@@ -62,14 +62,17 @@ def test_tuning_config_has_exact_versioned_knobs():
     assert config.version == 3
 
 
-def test_decimation_keeps_feature_shapes_and_finite_values(tmp_path):
+@pytest.mark.parametrize("factor", [2, 4, 16])
+def test_decimation_keeps_feature_shapes_and_finite_values(tmp_path, factor):
     wav = _write_chord_wav(tmp_path, [261.63, 329.63, 392.0])
     full = compute_features(wav, TuningConfig(), nnls_decimate=1)
-    fast = compute_features(wav, TuningConfig(), nnls_decimate=4)
+    fast = compute_features(wav, TuningConfig(), nnls_decimate=factor)
     assert fast.chroma.shape == full.chroma.shape
     assert fast.bass_chroma.shape == full.bass_chroma.shape
     assert fast.times.shape == full.times.shape
     assert np.isfinite(fast.chroma).all()
+    # The final frame is always an exact NNLS solution, never interpolated.
+    np.testing.assert_allclose(fast.chroma[:, -1], full.chroma[:, -1])
 
 
 def test_feature_arrays_are_bounded_by_wav_duration(tmp_path):

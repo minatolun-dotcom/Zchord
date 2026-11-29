@@ -73,3 +73,18 @@ The analysis target was not reached for the two classical engines without a
 quality regression. The locally trained `learned` engine remains the only
 sub-20 s option and is still opt-in; promoting it requires the separate
 explicit approval recorded in `docs/accuracy-v2-decision.md`.
+
+## Reproducible gate evidence
+
+Both gate tables can be regenerated with:
+
+```bash
+python scripts/gate_performance.py --tracks 9 --step 40 --factors 1,2,4 \
+  --output docs/performance-gate-results.md
+```
+
+The script records per-annotator medians from `evaluate_v2(..., 'intermediate')`.
+On the 9-track sample, `key_accuracy` is 0.0 for both key paths because predicted
+sharp labels and Harte ground truth do not share spelling; the normalized
+root/quality comparison used for the revert is also recorded there
+(chroma 2/9 vs NNLS 3/9). The NNLS factor table is regenerated in the same artifact.
