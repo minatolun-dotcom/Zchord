@@ -136,6 +136,31 @@ def test_run_comparison_reports_legacy_and_v2(
 # --- comparison shape, folding and honest gaps -----------------------------
 
 
+def test_run_comparison_reports_beat_tracking_for_both_methods(
+    paired_dirs: tuple[Path, Path], tmp_path: Path, stub_engines: None
+):
+    audio_dir, annotation_dir = paired_dirs
+    for path in annotation_dir.glob("*.jams"):
+        document = json.loads(path.read_text(encoding="utf-8"))
+        document["annotations"].append(
+            {
+                "namespace": "beat_position",
+                "data": [
+                    {"time": float(i) * 0.5, "value": {"position": (i % 4) + 1}}
+                    for i in range(4)
+                ],
+            }
+        )
+        path.write_text(json.dumps(document), encoding="utf-8")
+
+    result = run_comparison(audio_dir, annotation_dir, tmp_path, ["intermediate"])
+    beats = result["beats"]
+    assert beats["track"]["tracks"] == 2
+    assert beats["plp"]["tracks"] == 2
+    assert 0.0 <= beats["track"]["median"] <= 1.0
+    assert 0.0 <= beats["plp"]["median"] <= 1.0
+
+
 def test_comparison_scores_every_annotator_and_mode(
     paired_dirs: tuple[Path, Path], tmp_path: Path, stub_engines: None
 ):
@@ -633,7 +658,12 @@ def test_blocked_report_records_gate_and_guitarset_only_scope(
     result = run_comparison(audio_dir, annotation_dir, tmp_path, ["intermediate"])
     report = (tmp_path / "accuracy-v2.md").read_text(encoding="utf-8")
 
-    assert all(entry["status"] == "blocked" for entry in result.values())
+    assert all(
+        entry["status"] == "blocked"
+        for name, entry in result.items()
+        if name != "beats"
+    )
+    assert result["beats"]["track"]["tracks"] == 0
     assert "GuitarSet" in report
     assert "only corpus" in report.lower()
     assert "opt-in" in report.lower()
