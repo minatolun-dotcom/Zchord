@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Landing from "./Landing";
@@ -28,7 +28,10 @@ vi.mock("../api", () => ({
 const songId = "a".repeat(32);
 const uploadId = "b".repeat(32);
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -61,6 +64,31 @@ describe("Landing", () => {
     expect(find.textContent).toBe("");
     expect(form.contains(upload)).toBe(true);
     expect(form.contains(find)).toBe(true);
+  });
+
+  it("searches YouTube automatically as the user types a song name", async () => {
+    vi.useFakeTimers();
+    renderLanding();
+    fireEvent.change(screen.getByPlaceholderText(/search a song or paste/i), {
+      target: { value: "dark" },
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(450);
+    });
+    expect(mocks.searchYoutube).toHaveBeenCalledWith("dark");
+    expect(screen.getByRole("dialog", { name: /find on youtube/i })).toBeInTheDocument();
+  });
+
+  it("does not fire live searches for a pasted link", async () => {
+    vi.useFakeTimers();
+    renderLanding();
+    fireEvent.change(screen.getByPlaceholderText(/search a song or paste/i), {
+      target: { value: "https://youtu.be/abc" },
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(mocks.searchYoutube).not.toHaveBeenCalled();
   });
 
   it("searches a song name and navigates when a result is picked", async () => {

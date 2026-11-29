@@ -29,6 +29,7 @@ export default function YouTubePicker({ initialQuery, triggerRef, onSelect, onCl
   const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const requestId = useRef(0);
+  const mounted = useRef(false);
 
   async function runSearch(term: string) {
     const q = term.trim() || "acoustic guitar";
@@ -59,6 +60,20 @@ export default function YouTubePicker({ initialQuery, triggerRef, onSelect, onCl
       requestId.current += 1;
     };
   }, [initialQuery]);
+
+  useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setSuggested(false);
+      void runSearch(query);
+    }, 400);
+    return () => window.clearTimeout(timer);
+    // runSearch is stable enough here; the request id guards stale responses.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
