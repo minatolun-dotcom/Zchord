@@ -89,7 +89,7 @@ These were the only open scope questions; the user accepted these answers.
 
 1. **Build the native mic plugin in v1, not deferred.** The WebView's
    `getUserMedia`/`MediaRecorder` path is attempted first, but a small Kotlin
-   Capacitor plugin is implemented as the reliable fallback so the mic button
+   native Capacitor plugin (Java) is implemented as the reliable fallback so the mic button
    cannot ship as dead code. Its real-device behaviour will be marked pending
    until a device is available; the code and the error path are still built.
 2. **Modern WebView only.** Target WASM SIMD; no non-SIMD runtime fallback.
@@ -123,10 +123,11 @@ These were the only open scope questions; the user accepted these answers.
   `fetch`, fix it in `features.ts` rather than hardcoding a URL.
 - Declare `RECORD_AUDIO` in `AndroidManifest.xml`. Try the existing
   `getUserMedia`/`MediaRecorder` path in the WebView first; when unavailable,
-  use a small Kotlin Capacitor plugin that records natively and returns a
-  local file URL. `LocalPage.analyseBlob` accepts a `Blob` today, so the
-  plugin result is fetched into a `Blob` before analysis — no change to the
-  Worker protocol.
+  use a small native Capacitor plugin (Java, matching Capacitor's generated
+  `MainActivity.java`; no Kotlin Gradle setup) that records via
+  `MediaRecorder` and returns base64 audio plus MIME type. `LocalPage.analyseBlob`
+  accepts a `Blob` today, so the plugin result is decoded into a `Blob` before
+  analysis — no change to the Worker protocol.
 - File selection uses the standard `<input type="file">`; Capacitor's
   `WebChromeClient` opens the Android file picker. No upload occurs.
 - WebView devtools are enabled for debug builds so the same CDP-based
