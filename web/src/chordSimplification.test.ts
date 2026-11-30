@@ -41,14 +41,14 @@ describe("simplifySegments", () => {
     expect(out.every((item) => !item.chord.includes("#") && !/maj|sus|dim|aug|\/|\d/.test(item.chord))).toBe(true);
   });
 
-  it("allows common extensions and slash chords in intermediate mode only with evidence", () => {
+  it("folds extensions and slash basses to the 9-quality view in intermediate mode", () => {
     const raw = [seg("Cmaj7", 0, 2), seg("Gsus4", 2, 2.5), seg("Dadd9", 2.5, 3), seg("D/F#", 3, 3.5)];
     const out = simplifySegments(raw, "intermediate", {
       strengths: [0.9, 0.85, 0.3, 0.9],
       keyRegions: KEY_C,
       bpm: 120,
     });
-    expect(out.map((item) => item.chord)).toEqual(["Cmaj7", "Gsus4", "D", "D/F#"]);
+    expect(out.map((item) => item.chord)).toEqual(["CM7", "Gsus4", "D", "D"]);
   });
 
   it("folds complex chords in intermediate mode without key evidence", () => {
@@ -111,5 +111,14 @@ describe("simplifySegments", () => {
       bpm: 120,
     });
     expect(out.map((item) => item.startsPhrase)).toEqual([true, false, true, false]);
+  });
+
+  it("intermediate always shows a 9-quality chord with no slash bass", () => {
+    const [segment] = simplifySegments(
+      [{ start: 0, end: 1, chord: "C9/E", confidence: 0.9 }],
+      "intermediate",
+      { keyRegions: [{ start: 0, end: 2, key: "C", confidence: 0.9 }], bpm: 120 },
+    );
+    expect(segment.chord).toBe("C7");
   });
 });

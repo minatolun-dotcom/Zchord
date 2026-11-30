@@ -15,7 +15,7 @@ Segment confidence is the mean of the decoder's bounded frame margins (see
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from statistics import median
 
 from server.confidence import match_strength
@@ -42,6 +42,36 @@ def _frame_step(labels: list[FrameLabel]) -> float:
     if not math.isfinite(step) or step <= 0.0:
         return FRAME_DURATION_S
     return step
+
+
+def stabilize_labels(labels: list[FrameLabel]) -> list[FrameLabel]:
+    """Drop one-frame symbol blips using a two-of-three majority filter.
+
+    A label survives only if it matches itself on either side; this runs after
+    Viterbi decoding and before run grouping so it does not fight the decoder's
+    transition prior.
+    """
+    if len(labels) < 3:
+        return list(labels)
+    return [
+        replace(label, symbol=labels[index - 1].symbol)
+        if (
+            0 < index < len(labels) - 1
+            and labels[index - 1].symbol == labels[index + 1].symbol
+            and label.symbol != labels[index - 1].symbol
+        )
+        else label
+        for index, label in enumerate(labels)
+    ]
+
+
+def _beat_period(beats: list[float]) -> float | None:
+    """Median positive beat gap, or ``None`` when there is no beat grid."""
+    gaps = [later - earlier for earlier, later in zip(beats, beats[1:]) if later > earlier]
+    if not gaps:
+        return None
+    period = float(median(gaps))
+    return period if math.isfinite(period) and period > 0.0 else None
 
 
 def _group_runs(labels: list[FrameLabel], step: float) -> list[_Run]:
@@ -97,15 +127,22 @@ def build_segments(
     labels: list[FrameLabel], beats: list[float], config: TuningConfig
 ) -> list[ChordSegment]:
     """Build chord segments from decoded frames, enforcing the tuning knobs."""
-    ordered = sorted(labels, key=lambda label: label.time)
+    ordered = stabilize_labels(sorted(labels, key=lambda label: label.time))
     if not ordered:
         return []
 
     step = _frame_step(ordered)
-    runs = _merge_short_runs(_group_runs(ordered, step), config.min_duration_s)
+    period = _beat_period(beats)
+    min_duration = (
+        max(config.min_duration_s, 0.5 * period) if period is not None else config.min_duration_s
+    )
+    tolerance = (
+        config.beat_snap_fraction * period if period is not None else config.beat_tolerance_s
+    )
+    runs = _merge_short_runs(_group_runs(ordered, step), min_duration)
 
     boundaries = [
-        _snap(time, beats, config.beat_tolerance_s)
+        _snap(time, beats, tolerance)
         for time in [*(run.start for run in runs), runs[-1].end]
     ]
     # Keep the final end past the last start. A beat may pull an interior

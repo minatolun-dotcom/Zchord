@@ -303,3 +303,13 @@ def test_partial_bass_ground_truth_blocks_global_inversion():
     assert report.inversion_accuracy is None
     assert report.per_annotator[0]["inversion_accuracy"] == 1.0
     assert "inversion_accuracy" not in report.per_annotator[1]
+
+
+def test_intermediate_fold_is_nine_quality_and_pitch_class_based():
+    assert map_chord_for_mode("C9", "intermediate") == ("C7", True)
+    assert map_chord_for_mode("C", "intermediate") == ("C", False)
+    assert map_chord_for_mode("Gb", "intermediate") == map_chord_for_mode("F#", "intermediate")
+    assert map_chord_for_mode("Cm7b5", "intermediate") == ("Cdim", True)
+    assert map_chord_for_mode("Cadd9", "intermediate") == ("C", True)
+    assert map_chord_for_mode("C/E", "intermediate") == ("C", True)
+    assert map_chord_for_mode("X", "intermediate") == ("N", False)

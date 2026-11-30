@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
@@ -7,6 +7,7 @@ import YouTubePicker from "../components/YouTubePicker";
 import type { SearchResult, SongMeta } from "../types";
 
 const STARTER_QUERY = "acoustic guitar";
+const LIVE_SEARCH_DELAY_MS = 400;
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : "That link could not be analyzed.";
@@ -25,6 +26,16 @@ export default function Landing() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const value = query.trim();
+    if (!value || looksLikeLink(value) || pending) return;
+    const timer = window.setTimeout(() => {
+      setPickerQuery(value);
+      setPickerOpen(true);
+    }, LIVE_SEARCH_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [query, pending]);
 
   function openSong(meta: SongMeta) {
     navigate(`/song/${meta.id}`);

@@ -4,20 +4,23 @@ import { Link, useLocation, useParams } from "react-router-dom";
 import { api } from "../api";
 import { transposeChord } from "../chords";
 import { simplifySegments } from "../chordSimplification";
+import { simplifySymbol } from "../simplify";
 import AnalysisProgress from "../components/AnalysisProgress";
+import ChordComplexity, { mapComplexityToMode } from "../components/ChordComplexity";
+import type { ChordComplexity as ChordComplexityValue } from "../components/ChordComplexity";
 import ChordTimeline from "../components/ChordTimeline";
 import FretboardDiagram from "../components/FretboardDiagram";
 import InstrumentSwitcher from "../components/InstrumentSwitcher";
 import KeyBadge from "../components/KeyBadge";
 import LoadingBeat, { MusicQuote } from "../components/LoadingBeat";
-import ModeSwitch, {
+import {
   advancedChordFlags,
   keyAt,
-  mapChordForMode,
 } from "../components/ModeSwitch";
 import Player, { formatTime } from "../components/Player";
 import SiteHeader from "../components/SiteHeader";
 import StatusBadge from "../components/StatusBadge";
+import TransposeControl from "../components/TransposeControl";
 import Waveform from "../components/Waveform";
 import { romanFor, METER_CONFIDENCE_THRESHOLD } from "../romanNumerals";
 import MatchStrength from "../components/MatchStrength";
@@ -74,11 +77,13 @@ export default function SongPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [segments, setSegments] = useState<ChordSegment[]>([]);
   const [currentTime, setCurrentTime] = useState(0);
+  const [transposeTab, setTransposeTab] = useState<"chord" | "capo">("chord");
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [correctionError, setCorrectionError] = useState<string | null>(null);
-  const [view, setView] = useState<View>("wave");
-  const [mode, setMode] = useState<DisplayMode>("intermediate");
+  const [view, setView] = useState<View>("grid");
+  const [complexity, setComplexity] = useState<ChordComplexityValue>("basic");
+  const mode: DisplayMode = mapComplexityToMode(complexity);
   const [transpose, setTranspose] = useState(0);
   const [capo, setCapo] = useState(0);
   const [romanNumerals, setRomanNumerals] = useState(false);
@@ -195,6 +200,26 @@ export default function SongPage() {
   const romanLabel = (displayedChord: string): string =>
     romanFor(transposeChord(displayedChord, -(transpose + capo)), detectedKey);
 
+  const beatSeconds = bpm && bpm > 0 ? 60 / bpm : 0.5;
+  const beatsPerBar = Number(meter?.signature?.split("/")[0]) || 4;
+  const activeBar = Math.floor(currentTime / beatSeconds / beatsPerBar);
+  const bars = useMemo(() => {
+    const lastEnd = displaySegments.at(-1)?.end ?? 0;
+    const totalBars = Math.max(1, Math.ceil(lastEnd / beatSeconds / beatsPerBar));
+    const activeBar = Math.floor(currentTime / beatSeconds / beatsPerBar);
+    const from = Math.max(0, Math.min(activeBar - 3, totalBars - 32));
+    const visible = Array.from({ length: Math.min(32, totalBars - from) }, (_, offset) => {
+      const index = from + offset;
+      const cells = Array.from({ length: beatsPerBar }, (_, beat) => {
+        const time = (index * beatsPerBar + beat) * beatSeconds;
+        const segment = displaySegments.find((item) => time >= item.start && time < item.end);
+        return { time, chord: segment?.chord ?? "—" };
+      });
+      return { index, cells };
+    });
+    return visible;
+  }, [displaySegments, beatSeconds, beatsPerBar, activeBar]);
+
   if (missing) {
     return (
       <SongShell>
@@ -255,7 +280,9 @@ export default function SongPage() {
   const displayChord = activeSegment?.chord ?? "N";
   const analysis = song?.analysis;
   const baseKey = segments.find((segment) => segment.chord !== "N")?.chord ?? "C";
-  const keyLabel = transposeChord(mapChordForMode(baseKey, mode).chord, transpose);
+  const keyBase = simplifySymbol(analysis?.key ?? baseKey);
+  const pitchOffset = transpose + capo;
+  const keyLabel = pitchOffset ? simplifySymbol(transposeChord(keyBase, pitchOffset)) : keyBase;
   const trio = [
     displaySegments[activeIndex - 1]?.chord ?? "—",
     displayChord,
@@ -264,7 +291,7 @@ export default function SongPage() {
 
   return (
     <SongShell>
-      <div className="song-page song-page--console">
+      <div className="song-page song-page--console" role="group" aria-label="Chord console">
         <header className="song-topbar">
           <Link className="back-button" to="/" aria-label="Back to start">
             <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -296,24 +323,27 @@ export default function SongPage() {
           </div>
         </header>
 
+        <div className="status-chips" aria-label="Song status">
+          <span className="status-chip mono">{keyLabel}</span>
+          {meter?.signature && <span className="status-chip mono">{meter.signature}</span>}
+          {bpm && <span className="status-chip mono">{Math.round(bpm)} BPM</span>}
+          <span className="status-chip mono">Capo {capo}</span>
+        </div>
+
         <div className="key-controls" aria-label="Transpose, capo and detected key">
-          <div className="key-group">
-            <span className="key-label">Transpose</span>
-            <button type="button" aria-label="Transpose down" onClick={() => setTranspose((value) => Math.max(-12, value - 1))}>−</button>
-            <strong className="mono" data-testid="key-label">{keyLabel}</strong>
-            <button type="button" aria-label="Transpose up" onClick={() => setTranspose((value) => Math.min(12, value + 1))}>+</button>
-          </div>
-          <div className="key-group">
-            <span className="key-label">Capo</span>
-            <button type="button" aria-label="Capo down" onClick={() => setCapo((value) => Math.max(0, value - 1))}>−</button>
-            <strong className="mono">{capo}</strong>
-            <button type="button" aria-label="Capo up" onClick={() => setCapo((value) => Math.min(12, value + 1))}>+</button>
-          </div>
+          <TransposeControl
+            tab={transposeTab}
+            chordShift={transpose}
+            capoShift={capo}
+            keyLabel={keyLabel}
+            onTabChange={setTransposeTab}
+            onChordShiftChange={setTranspose}
+            onCapoShiftChange={setCapo}
+          />
           <KeyBadge keyName={analysis?.key} meter={meter} />
         </div>
 
         <div className="detail-controls">
-          <ModeSwitch mode={mode} onChange={setMode} />
           <button
             className="text-button"
             type="button"
@@ -325,7 +355,7 @@ export default function SongPage() {
           <div className="analysis-strip" aria-label="Chord analysis detail">
             <MatchStrength value={analysis?.match_strength?.[activeIndex]} />
             {activeSegment?.simplified && (
-              <span className="analysis-flag">Simplified for {mode}</span>
+              <span className="analysis-flag">Simplified for {complexity}</span>
             )}
             {activeSegment?.inversion && (
               <span className="analysis-flag">Inversion {activeSegment.inversion}</span>
@@ -337,10 +367,6 @@ export default function SongPage() {
               <span className="analysis-flag">Key change</span>
             )}
           </div>
-        </div>
-
-        <div className="instrument-bar">
-          <InstrumentSwitcher />
         </div>
 
         <div className="song-stage" key={view}>
@@ -355,15 +381,30 @@ export default function SongPage() {
           )}
           {view === "grid" && (
             <div className="chord-grid" role="group" aria-label="Chord grid">
-              {displaySegments.map((segment, index) => (
-                <button
-                  key={`${segment.start}-${index}`}
-                  type="button"
-                  className={`grid-cell${index === activeIndex ? " is-active" : ""}`}
-                  onClick={() => setEditingIndex(index)}
-                >
-                  <strong>{romanNumerals ? romanLabel(segment.chord) : segment.chord}</strong>
-                </button>
+              {bars.map((bar) => (
+                <div className="bar-row" key={bar.index}>
+                  <span className="bar-number mono">{bar.index}</span>
+                  {bar.cells.map((cell) => {
+                    const editIndex = displaySegments.findIndex(
+                      (segment) => cell.time >= segment.start && cell.time < segment.end,
+                    );
+                    return (
+                      <button
+                        key={cell.time}
+                        type="button"
+                        className={`bar-cell grid-cell${currentTime >= cell.time && currentTime < cell.time + beatSeconds ? " is-active" : ""}${bar.index === activeBar + 1 ? " is-next-bar" : ""}`}
+                        aria-current={
+                          currentTime >= cell.time && currentTime < cell.time + beatSeconds
+                            ? "step"
+                            : undefined
+                        }
+                        onClick={() => editIndex >= 0 && setEditingIndex(editIndex)}
+                      >
+                        <strong>{romanNumerals && cell.chord !== "—" ? romanLabel(cell.chord) : cell.chord}</strong>
+                      </button>
+                    );
+                  })}
+                </div>
               ))}
             </div>
           )}
@@ -383,9 +424,26 @@ export default function SongPage() {
           )}
         </div>
 
-        <Player songId={id} duration={duration} onTimeChange={setCurrentTime} audioRef={audioRef} />
+        <div className="console-bottom">
+          <div className="console-practice">
+            <ChordComplexity value={complexity} onChange={setComplexity} />
+            <div className="console-voicing">
+              {displayChord === "N" ? (
+                <span className="empty-note">No fingering</span>
+              ) : (
+                <FretboardDiagram
+                  chord={displaySegments[activeIndex]?.chord ?? "C"}
+                  showCaption={false}
+                />
+              )}
+            </div>
+          </div>
+          <div className="instrument-bar">
+            <InstrumentSwitcher />
+          </div>
+          <Player songId={id} duration={duration} onTimeChange={setCurrentTime} audioRef={audioRef} />
 
-        <section className="chord-rail" aria-label="Chord timeline">
+          <section className="chord-rail" aria-label="Chord timeline">
           {displaySegments.length ? (
             <ChordTimeline
               audioRef={audioRef}
@@ -405,7 +463,8 @@ export default function SongPage() {
           ) : (
             <p className="empty-note">No chords were detected for this recording.</p>
           )}
-        </section>
+          </section>
+        </div>
       </div>
     </SongShell>
   );

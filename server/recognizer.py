@@ -121,9 +121,8 @@ def decode_scores(scores: np.ndarray) -> np.ndarray:
     return path.astype(int, copy=False)
 
 
-def predict_chords(wav_path: Path) -> list[FramePrediction]:
-    """Return one prediction per 10 ms CQT frame with detectable energy."""
-    audio = load_audio(wav_path)
+def compute_chroma(audio: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Return the CQT chroma and its frame times for one mono audio signal."""
     cqt = np.abs(
         librosa.cqt(
             y=audio,
@@ -140,6 +139,18 @@ def predict_chords(wav_path: Path) -> list[FramePrediction]:
         bins_per_octave=BINS_PER_OCTAVE,
         norm=None,
     )
+    times = np.arange(chroma.shape[1]) * FRAME_DURATION_S
+    return chroma, times
+
+
+def predict_chords(
+    wav_path: Path,
+    chroma: np.ndarray | None = None,
+    times: np.ndarray | None = None,
+) -> list[FramePrediction]:
+    """Return one prediction per 10 ms CQT frame with detectable energy."""
+    if chroma is None or times is None:
+        chroma, times = compute_chroma(load_audio(wav_path))
 
     energy = chroma.sum(axis=0)
     keep = energy > _MIN_ENERGY  # no audio at all: emit no frame
@@ -147,7 +158,7 @@ def predict_chords(wav_path: Path) -> list[FramePrediction]:
         return []
     kept_chroma = chroma[:, keep]
     kept_energy = energy[keep]
-    times = np.nonzero(keep)[0] * FRAME_DURATION_S
+    times = times[keep]
 
     norms = np.maximum(np.linalg.norm(kept_chroma, axis=0), _MIN_ENERGY)
     similarities = (_TEMPLATE_MATRIX @ kept_chroma) / norms  # (symbols, frames)

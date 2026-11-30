@@ -26,6 +26,7 @@ from urllib.request import urlopen
 
 from server import align, cache
 from server import engine as engine_module
+from server.beats import BEAT_METHOD, beat_f_measure, estimate_beats, load_beat_ground_truth
 from server.config import ROOT
 from server.confidence import match_strength
 from server.datasets import DATASETS
@@ -209,17 +210,19 @@ class NNLSV2Engine:
     """
 
     name = "nnls_v2"
-    engine_version = "2"
+    engine_version = "2.1"
 
     def __init__(self, config: TuningConfig | None = None) -> None:
         self.config = config or TuningConfig()
 
     def analyze(self, wav_path: Path) -> AnalysisResult:
         wav_path = Path(wav_path)
-        features = compute_features(wav_path, self.config)
+        features = compute_features(
+            wav_path, self.config, nnls_decimate=self.config.nnls_decimate
+        )
         regions = estimate_key_regions(features, self.config)
         labels = decode(features, regions, self.config)
-        beats = align.beat_grid(wav_path)
+        beats = estimate_beats(wav_path, BEAT_METHOD)
         segments = build_segments(labels, beats, self.config)
 
         if self.config.vocabulary_mode == "advanced":
@@ -285,7 +288,7 @@ def comparison_factories() -> dict[
     """
     factories: dict[str, tuple[Callable[[], engine_module.EngineProtocol], str]] = {
         "legacy": (engine_module.LegacyEngine, "1"),
-        "nnls_v2": (NNLSV2Engine, "2"),
+        "nnls_v2": (NNLSV2Engine, "2.1"),
     }
     checkpoint = os.environ.get(BTC_CHECKPOINT_ENV, "").strip() or str(
         BTC_DEFAULT_CHECKPOINT
@@ -300,17 +303,22 @@ def comparison_factories() -> dict[
 
 
 def promotion_gate(results: dict[str, dict]) -> bool:
-    """Decide whether BTC may replace legacy, using GuitarSet evidence only.
+    """Decide whether any candidate may replace legacy, using GuitarSet evidence only.
 
-    The gate requires ``raw_vocabulary_accuracy >= legacy + 0.02`` and
-    ``transition_recall >= legacy - 0.01``. Both flat metric dictionaries and
-    the ``run_comparison()`` result shape (metrics under ``modes.intermediate``)
-    are accepted; the intermediate view is required, and malformed mode data is
-    ignored rather than assumed. Missing, blocked or non-numeric metrics are
-    never treated as zero or as a
-    promotion. Comparisons use ``Decimal(str(value))`` so two-decimal boundaries
-    are classified by their written values, not binary float drift.
+    On the required ``intermediate`` view, a candidate needs raw vocabulary
+    accuracy at least 2 pp above legacy, transition recall no more than 1 pp
+    below, no more false changes per minute and no worse median timestamp
+    error. Flat metric dictionaries and the ``run_comparison()`` shape are both
+    accepted. Missing, blocked or non-numeric metrics are never treated as zero
+    or as promotion. Comparisons use ``Decimal(str(value))`` so two-decimal
+    boundaries are classified by their written values, not binary float drift.
     """
+    names = (
+        "raw_vocabulary_accuracy",
+        "transition_recall",
+        "false_changes_per_minute",
+        "timestamp_median_ms",
+    )
 
     def metric(entry: dict, name: str) -> Decimal | None:
         value = entry.get(name)
@@ -329,20 +337,31 @@ def promotion_gate(results: dict[str, dict]) -> bool:
         return None
 
     legacy = results.get("legacy")
-    btc = results.get("btc")
-    if not isinstance(legacy, dict) or not isinstance(btc, dict):
+    if not isinstance(legacy, dict) or legacy.get("status") == "blocked":
         return False
-    if legacy.get("status") == "blocked" or btc.get("status") == "blocked":
+    baseline = {name: metric(legacy, name) for name in names}
+    if any(value is None for value in baseline.values()):
         return False
-    legacy_raw = metric(legacy, "raw_vocabulary_accuracy")
-    legacy_recall = metric(legacy, "transition_recall")
-    btc_raw = metric(btc, "raw_vocabulary_accuracy")
-    btc_recall = metric(btc, "transition_recall")
-    if any(value is None for value in (legacy_raw, legacy_recall, btc_raw, btc_recall)):
-        return False
-    raw_gain = btc_raw - legacy_raw
-    recall_change = btc_recall - legacy_recall
-    return raw_gain >= Decimal("0.02") and recall_change >= Decimal("-0.01")
+
+    for name, entry in results.items():
+        if name in ("legacy", "beats") or not isinstance(entry, dict):
+            continue
+        if entry.get("status") == "blocked":
+            continue
+        candidate = {key: metric(entry, key) for key in names}
+        if any(value is None for value in candidate.values()):
+            continue
+        if (
+            candidate["raw_vocabulary_accuracy"] - baseline["raw_vocabulary_accuracy"]
+            >= Decimal("0.02")
+            and candidate["transition_recall"] - baseline["transition_recall"]
+            >= Decimal("-0.01")
+            and candidate["false_changes_per_minute"]
+            <= baseline["false_changes_per_minute"]
+            and candidate["timestamp_median_ms"] <= baseline["timestamp_median_ms"]
+        ):
+            return True
+    return False
 
 
 # --- comparison -----------------------------------------------------------
@@ -521,6 +540,21 @@ def run_comparison(
     config = TuningConfig()
     factories = comparison_factories()
 
+    # Beat accuracy is an audio property, independent of the chord engine.
+    beat_scores: dict[str, list[float]] = {"track": [], "plp": []}
+    for wav, annotation_files in pairs:
+        for path in annotation_files:
+            if path.suffix.lower() != ".jams":
+                continue
+            truth, _downbeats = load_beat_ground_truth(path)
+            if not truth:
+                continue
+            for method in beat_scores:
+                beat_scores[method].append(
+                    beat_f_measure(estimate_beats(wav, method), truth)
+                )
+            break
+
     results: dict[str, dict] = {}
     for name, (factory, _fallback_version) in factories.items():
         analysed: list[tuple[str, AnalysisResult, list]] = []
@@ -566,6 +600,14 @@ def run_comparison(
             "blocked": modes_result[primary]["metrics"]["blocked"],
         }
 
+    results["beats"] = {
+        method: {
+            "tracks": len(scores),
+            "median": float(statistics.median(scores)) if scores else None,
+        }
+        for method, scores in beat_scores.items()
+    }
+
     output_dir.mkdir(parents=True, exist_ok=True)
     (output_dir / "accuracy-v2.md").write_text(
         render_report(results, modes), encoding="utf-8"
@@ -585,9 +627,12 @@ def _format_value(value: float | None, blocked: bool, reason: str = "") -> str:
 def render_report(results: dict[str, dict], modes: list[DisplayMode]) -> str:
     """Render per-mode, per-annotator tables with blocked markers."""
     guitarset = DATASETS["guitarset"]
+    engines = {
+        name: entry for name, entry in results.items() if name != "beats"
+    }
     status = (
         "ok"
-        if all(entry["status"] == "ok" for entry in results.values())
+        if engines and all(entry["status"] == "ok" for entry in engines.values())
         else "blocked"
     )
     lines = [
@@ -612,23 +657,56 @@ def render_report(results: dict[str, dict], modes: list[DisplayMode]) -> str:
         "  of per-annotator values with the minimum shown beside it, never one",
         "  collapsed truth.",
         "- A metric whose ground truth is absent is marked `BLOCKED`, not zero.",
+        "- Harte normalization happens at import time: rare qualities such as",
+        "  `min7b5` or `6` are already folded into the supported vocabulary before",
+        "  scoring, so the nine-quality reduction table only affects raw inputs.",
         "",
-        "## BTC promotion gate",
+        "## Beat tracking",
+        "",
+        "F1 against GuitarSet `beat_position` events at ±70 ms, median across tracks:",
+        "",
+        "| method | tracks | median F1 |",
+        "|---|---|---|",
+    ]
+    for method, entry in results.get("beats", {}).items():
+        lines.append(
+            f"| {method} | {entry['tracks']} | "
+            f"{_format_value(entry['median'], entry['median'] is None)} |"
+        )
+    methods = results.get("beats", {})
+    winner = (
+        max(methods, key=lambda name: methods[name]["median"] or 0.0)
+        if methods and any(entry["median"] is not None for entry in methods.values())
+        else None
+    )
+    lines.extend(
+        [
+            "",
+            f"Selected production method: `{winner}`." if winner else "No beat ground truth; no method selected.",
+            "",
+            "## Candidate promotion gate",
         "",
         "GuitarSet is the **only corpus** behind any accuracy claim here; no",
         "Chordify site content is used and no unpaired annotations are scored.",
-        "BTC stays **opt-in** via `REA_CHORD_ENGINE=btc` unless this gate passes:",
-        "`raw_vocabulary_accuracy >= legacy + 0.02` and",
-        "`transition_recall >= legacy - 0.01`, both on GuitarSet.",
+        "A candidate stays **opt-in** unless this gate passes on GuitarSet:",
+        "`raw_vocabulary_accuracy >= legacy + 0.02`,",
+        "`transition_recall >= legacy - 0.01`,",
+        "`false_changes_per_minute <= legacy` and",
+        "`timestamp_median_ms <= legacy`, all on per-annotator medians.",
         f"Gate result: **{'PASSED' if promotion_gate(results) else 'NOT PROMOTED'}**.",
         f"BTC is compared only when `{BTC_CHECKPOINT_ENV}` (or the default",
         "checkpoint path) points to an existing file; without one it is excluded",
         "and the legacy/v2 pair is unchanged. No default engine is changed here.",
         "",
-    ]
+        ]
+    )
+    engine_order = (
+        *_ENGINE_ORDER,
+        *(name for name in results if name not in _ENGINE_ORDER and name != "beats"),
+    )
     for mode in modes:
         lines.extend([f"## Mode: {mode}", ""])
-        for engine in _ENGINE_ORDER:
+        for engine in engine_order:
             if engine not in results:
                 continue
             entry = results[engine]
@@ -727,7 +805,9 @@ def main() -> None:
     )
     print(
         " ".join(
-            f"{name}={entry['status']}" for name, entry in results.items()
+            f"{name}={entry['status']}"
+            for name, entry in results.items()
+            if name != "beats"
         )
     )
     print(

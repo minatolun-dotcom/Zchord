@@ -32,6 +32,7 @@ from pydantic import BaseModel, ConfigDict
 from server import benchmark
 from server.importer import AnnotationRecord
 from server.schemas import ChordSegment
+from server.simplify import CANONICAL_ROOTS, fold_symbol
 from server.theory import INTERVALS, PITCH_NAMES, ROOT_PITCH, SILENCE_LABELS
 
 DisplayMode = Literal["beginner", "intermediate", "advanced"]
@@ -117,8 +118,8 @@ def _minor_core(quality: str) -> bool:
 
 def map_chord_for_mode(symbol: str, mode: DisplayMode) -> tuple[str, bool]:
     """Mirror the frontend's ``mapChordForMode``: return (symbol, simplified)."""
-    if not symbol or symbol == "N":
-        return symbol or "N", False
+    if not symbol or symbol.upper() in SILENCE_LABELS:
+        return "N", False
     parts = split_chord(symbol)
     if parts is None:
         return symbol, False
@@ -129,9 +130,14 @@ def map_chord_for_mode(symbol: str, mode: DisplayMode) -> tuple[str, bool]:
     if mode == "beginner" and quality not in ("", "m"):
         visible = "m" if quality.startswith("dim") or _minor_core(quality) else ""
         simplified = True
-    elif mode == "intermediate" and quality not in _INTERMEDIATE:
-        visible = "m" if _minor_core(quality) else ""
-        simplified = True
+    elif mode == "intermediate":
+        folded = fold_symbol(symbol)
+        if folded is None:
+            return "N", False
+        pitch_class, quality = folded
+        visible = CANONICAL_ROOTS[pitch_class] + quality
+        simplified = quality != parts.quality or parts.bass is not None
+        return visible, simplified
 
     chord = parts.root + visible
     if parts.bass is not None:

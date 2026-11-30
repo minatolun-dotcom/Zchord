@@ -136,6 +136,31 @@ def test_run_comparison_reports_legacy_and_v2(
 # --- comparison shape, folding and honest gaps -----------------------------
 
 
+def test_run_comparison_reports_beat_tracking_for_both_methods(
+    paired_dirs: tuple[Path, Path], tmp_path: Path, stub_engines: None
+):
+    audio_dir, annotation_dir = paired_dirs
+    for path in annotation_dir.glob("*.jams"):
+        document = json.loads(path.read_text(encoding="utf-8"))
+        document["annotations"].append(
+            {
+                "namespace": "beat_position",
+                "data": [
+                    {"time": float(i) * 0.5, "value": {"position": (i % 4) + 1}}
+                    for i in range(4)
+                ],
+            }
+        )
+        path.write_text(json.dumps(document), encoding="utf-8")
+
+    result = run_comparison(audio_dir, annotation_dir, tmp_path, ["intermediate"])
+    beats = result["beats"]
+    assert beats["track"]["tracks"] == 2
+    assert beats["plp"]["tracks"] == 2
+    assert 0.0 <= beats["track"]["median"] <= 1.0
+    assert 0.0 <= beats["plp"]["median"] <= 1.0
+
+
 def test_comparison_scores_every_annotator_and_mode(
     paired_dirs: tuple[Path, Path], tmp_path: Path, stub_engines: None
 ):
@@ -386,6 +411,30 @@ def test_ensure_guitarset_rejects_partial_install(monkeypatch, tmp_path: Path):
 # --- the in-runner v2 engine adapter ---------------------------------------
 
 
+def test_only_v2_engine_passes_nnls_decimation(monkeypatch, tmp_path: Path):
+    import numpy as np
+
+    from server.features import FeatureSet
+
+    wav = tmp_path / "tone.wav"
+    wav.write_bytes(b"WAV")
+    seen: list[int] = []
+
+    def fake(_path, _config, nnls_decimate=1):
+        seen.append(nnls_decimate)
+        chroma = np.tile(np.eye(12)[0], (20, 1)).T
+        return FeatureSet(chroma, chroma.copy(), np.arange(20) * 0.1, 0.0, np.zeros(20))
+
+    monkeypatch.setattr(benchmark_v2, "compute_features", fake)
+    monkeypatch.setattr(benchmark_v2, "estimate_beats", lambda *_args, **_kwargs: [0.0])
+    monkeypatch.setattr(
+        benchmark_v2, "estimate_key_regions", lambda *_args, **_kwargs: []
+    )
+
+    benchmark_v2.NNLSV2Engine().analyze(wav)
+    assert seen == [2]
+
+
 def test_v2_engine_carries_rich_evidence(monkeypatch, tmp_path: Path):
     """Wiring only: the already-tested feature/key/decoder stages stay intact."""
     import numpy as np
@@ -398,7 +447,7 @@ def test_v2_engine_carries_rich_evidence(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(
         benchmark_v2,
         "compute_features",
-        lambda _path, _config: FeatureSet(
+        lambda _path, _config, **_kwargs: FeatureSet(
             chroma=np.tile(np.eye(12)[0], (20, 1)).T,
             bass_chroma=np.tile(np.eye(12)[0], (20, 1)).T,
             times=np.arange(20) * 0.1,
@@ -406,11 +455,21 @@ def test_v2_engine_carries_rich_evidence(monkeypatch, tmp_path: Path):
             harmonic_change=np.zeros(20),
         ),
     )
-    monkeypatch.setattr(benchmark_v2.align, "beat_grid", lambda _path: [0.0, 0.5, 1.0])
+    monkeypatch.setattr(
+        benchmark_v2.align,
+        "beat_grid",
+        lambda _path: pytest.fail("v2 must use the measured beat method"),
+    )
+    monkeypatch.setattr(
+        benchmark_v2,
+        "estimate_beats",
+        lambda _path, method="track": [0.0, 0.5, 1.0],
+    )
 
     result = NNLSV2Engine().analyze(wav)
 
     assert result.engine == "nnls_v2"
+    assert result.engine_version == "2.1"
     assert result.segments
     assert result.key is not None
     assert result.key_regions
@@ -483,7 +542,7 @@ def test_comparison_factories_omit_btc_without_checkpoint(
     assert factories["legacy"][0] is engine_module.LegacyEngine
     assert factories["legacy"][1] == "1"
     assert factories["nnls_v2"][0] is benchmark_v2.NNLSV2Engine
-    assert factories["nnls_v2"][1] == "2"
+    assert factories["nnls_v2"][1] == "2.1"
 
 
 def test_comparison_factories_include_btc_with_stub_checkpoint(
@@ -507,8 +566,18 @@ def test_comparison_factories_include_btc_with_stub_checkpoint(
 def test_promotion_gate_accepts_brief_example():
     """Three pp raw gain with a 0.5 pp recall loss clears the design thresholds."""
     results = {
-        "legacy": {"raw_vocabulary_accuracy": 0.70, "transition_recall": 0.80},
-        "btc": {"raw_vocabulary_accuracy": 0.73, "transition_recall": 0.795},
+        "legacy": {
+            "raw_vocabulary_accuracy": 0.70,
+            "transition_recall": 0.80,
+            "false_changes_per_minute": 10.0,
+            "timestamp_median_ms": 200.0,
+        },
+        "btc": {
+            "raw_vocabulary_accuracy": 0.73,
+            "transition_recall": 0.795,
+            "false_changes_per_minute": 10.0,
+            "timestamp_median_ms": 200.0,
+        },
     }
 
     assert benchmark_v2.promotion_gate(results) is True
@@ -517,8 +586,18 @@ def test_promotion_gate_accepts_brief_example():
 def test_promotion_gate_accepts_exact_boundaries():
     """At least +2 pp raw and at most -1 pp recall are sufficient."""
     results = {
-        "legacy": {"raw_vocabulary_accuracy": 0.70, "transition_recall": 0.80},
-        "btc": {"raw_vocabulary_accuracy": 0.72, "transition_recall": 0.79},
+        "legacy": {
+            "raw_vocabulary_accuracy": 0.70,
+            "transition_recall": 0.80,
+            "false_changes_per_minute": 10.0,
+            "timestamp_median_ms": 200.0,
+        },
+        "btc": {
+            "raw_vocabulary_accuracy": 0.72,
+            "transition_recall": 0.79,
+            "false_changes_per_minute": 10.0,
+            "timestamp_median_ms": 200.0,
+        },
     }
 
     assert benchmark_v2.promotion_gate(results) is True
@@ -527,8 +606,18 @@ def test_promotion_gate_accepts_exact_boundaries():
 def test_promotion_gate_accepts_exact_two_pp_boundary_at_other_baselines():
     """Binary float noise must not reject a true two-decimal 0.68 -> 0.70 gain."""
     results = {
-        "legacy": {"raw_vocabulary_accuracy": 0.68, "transition_recall": 0.80},
-        "btc": {"raw_vocabulary_accuracy": 0.70, "transition_recall": 0.80},
+        "legacy": {
+            "raw_vocabulary_accuracy": 0.68,
+            "transition_recall": 0.80,
+            "false_changes_per_minute": 10.0,
+            "timestamp_median_ms": 200.0,
+        },
+        "btc": {
+            "raw_vocabulary_accuracy": 0.70,
+            "transition_recall": 0.80,
+            "false_changes_per_minute": 10.0,
+            "timestamp_median_ms": 200.0,
+        },
     }
 
     assert benchmark_v2.promotion_gate(results) is True
@@ -584,6 +673,8 @@ def test_promotion_gate_reads_run_comparison_metric_shape():
                     "metrics": {
                         "raw_vocabulary_accuracy": 0.70,
                         "transition_recall": 0.80,
+                        "false_changes_per_minute": 10.0,
+                        "timestamp_median_ms": 200.0,
                     }
                 }
             }
@@ -594,6 +685,8 @@ def test_promotion_gate_reads_run_comparison_metric_shape():
                     "metrics": {
                         "raw_vocabulary_accuracy": 0.73,
                         "transition_recall": 0.795,
+                        "false_changes_per_minute": 10.0,
+                        "timestamp_median_ms": 200.0,
                     }
                 }
             }
@@ -633,10 +726,95 @@ def test_blocked_report_records_gate_and_guitarset_only_scope(
     result = run_comparison(audio_dir, annotation_dir, tmp_path, ["intermediate"])
     report = (tmp_path / "accuracy-v2.md").read_text(encoding="utf-8")
 
-    assert all(entry["status"] == "blocked" for entry in result.values())
+    assert all(
+        entry["status"] == "blocked"
+        for name, entry in result.items()
+        if name != "beats"
+    )
+    assert result["beats"]["track"]["tracks"] == 0
     assert "GuitarSet" in report
     assert "only corpus" in report.lower()
     assert "opt-in" in report.lower()
     assert "promotion gate" in report.lower()
     assert "NOT PROMOTED" in report
     assert "accuracy-v2-decision.md" in report  # generated reruns keep the pointer
+
+
+def test_report_shows_hybrid_table_when_a_checkpoint_is_available(
+    paired_dirs, tmp_path, monkeypatch, stub_engines
+):
+    audio_dir, annotation_dir = paired_dirs
+    from server import btc_engine, hybrid_engine
+
+    monkeypatch.setattr(btc_engine, "BTCEngine", lambda: _StubEngine("btc", "D"))
+    monkeypatch.setattr(hybrid_engine, "HybridEngine", lambda: _StubEngine("hybrid", "G"))
+    checkpoint = tmp_path / "btc.pt"
+    checkpoint.write_bytes(b"stub")
+    monkeypatch.setattr(benchmark_v2, "BTC_DEFAULT_CHECKPOINT", checkpoint)
+
+    run_comparison(audio_dir, annotation_dir, tmp_path, ["intermediate"])
+    report = (tmp_path / "accuracy-v2.md").read_text(encoding="utf-8")
+    assert "### hybrid — ok" in report
+
+
+def test_report_discloses_harte_normalization_limitation(
+    paired_dirs, tmp_path, stub_engines
+):
+    run_comparison(*paired_dirs, tmp_path, ["intermediate"])
+    report = (tmp_path / "accuracy-v2.md").read_text(encoding="utf-8")
+    assert "Harte normalization" in report
+
+
+def test_main_summarizes_engines_without_a_beats_status(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(benchmark_v2, "ROOT", tmp_path)
+    monkeypatch.setattr(
+        benchmark_v2,
+        "run_comparison",
+        lambda *args, **kwargs: {
+            "legacy": {"status": "ok"},
+            "beats": {
+                "track": {"tracks": 0, "median": None},
+                "plp": {"tracks": 0, "median": None},
+            },
+        },
+    )
+    benchmark_v2.main()
+    assert "legacy=ok" in capsys.readouterr().out
+
+
+def test_gate_requires_false_changes_and_timestamp_non_regression():
+    base = {
+        "raw_vocabulary_accuracy": 0.10,
+        "transition_recall": 0.80,
+        "false_changes_per_minute": 10.0,
+        "timestamp_median_ms": 200.0,
+    }
+    cand = {**base, "raw_vocabulary_accuracy": 0.13}
+    assert benchmark_v2.promotion_gate(
+        {
+            "legacy": {"modes": {"intermediate": {"metrics": base}}},
+            "btc": {"modes": {"intermediate": {"metrics": cand}}},
+        }
+    ) is True
+    worse = {**cand, "false_changes_per_minute": 10.1}
+    assert benchmark_v2.promotion_gate(
+        {
+            "legacy": {"modes": {"intermediate": {"metrics": base}}},
+            "btc": {"modes": {"intermediate": {"metrics": worse}}},
+        }
+    ) is False
+
+
+def test_gate_accepts_any_candidate_engine_not_only_btc():
+    base = {
+        "raw_vocabulary_accuracy": 0.10,
+        "transition_recall": 0.80,
+        "false_changes_per_minute": 10.0,
+        "timestamp_median_ms": 200.0,
+    }
+    cand = {**base, "raw_vocabulary_accuracy": 0.12}
+    results = {
+        "legacy": {"modes": {"intermediate": {"metrics": base}}},
+        "hybrid": {"modes": {"intermediate": {"metrics": cand}}},
+    }
+    assert benchmark_v2.promotion_gate(results) is True

@@ -30,7 +30,10 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -59,6 +62,40 @@ describe("YouTubePicker", () => {
     expect(await screen.findByText("Song")).toBeInTheDocument();
     expect(screen.getByText(/suggested query/i)).toHaveTextContent("acoustic guitar");
     expect(mocks.searchYoutube).toHaveBeenCalledWith("acoustic guitar");
+  });
+
+  it("does not auto-search a pasted link in the picker input", async () => {
+    vi.useFakeTimers();
+    mocks.searchYoutube.mockResolvedValue([result("Song")]);
+    renderPicker();
+    await act(async () => {
+      vi.advanceTimersByTime(10);
+    });
+    fireEvent.change(screen.getByPlaceholderText(/song or artist/i), {
+      target: { value: "https://youtu.be/abc" },
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(600);
+    });
+    expect(mocks.searchYoutube).toHaveBeenCalledTimes(1);
+  });
+
+  it("re-searches automatically while typing in the picker", async () => {
+    vi.useFakeTimers();
+    mocks.searchYoutube.mockResolvedValue([result("Song")]);
+    renderPicker();
+    await act(async () => {
+      vi.advanceTimersByTime(10);
+    });
+    expect(mocks.searchYoutube).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(screen.getByPlaceholderText(/song or artist/i), {
+      target: { value: "new query" },
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(450);
+    });
+    expect(mocks.searchYoutube).toHaveBeenNthCalledWith(2, "new query");
   });
 
   it("ignores a slower earlier response after a newer submission", async () => {

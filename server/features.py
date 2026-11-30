@@ -94,8 +94,14 @@ def _harmonic_change(chroma: np.ndarray) -> np.ndarray:
     return change
 
 
-def compute_features(wav_path: Path, config: TuningConfig) -> FeatureSet:
-    """Extract tuning-compensated NNLS mid/bass chroma from a mono WAV."""
+def compute_features(
+    wav_path: Path, config: TuningConfig, nnls_decimate: int = 1
+) -> FeatureSet:
+    """Extract tuning-compensated NNLS mid/bass chroma from a mono WAV.
+
+    ``nnls_decimate`` runs NNLS on every Nth frame and interpolates the rest;
+    the default of 1 keeps every existing caller bit-for-bit unchanged.
+    """
     audio = load_audio(Path(wav_path))
     if config.hpss:
         # ISC-licensed librosa HPSS; only the harmonic component feeds the CQT.
@@ -127,9 +133,19 @@ def compute_features(wav_path: Path, config: TuningConfig) -> FeatureSet:
     times = times[keep]
     magnitudes = cqt[:, keep]
 
-    activations = np.zeros((dictionary.shape[1], magnitudes.shape[1]), dtype=float)
-    for frame in range(magnitudes.shape[1]):
-        activations[:, frame], _ = nnls(dictionary, magnitudes[:, frame])
+    frames = magnitudes.shape[1]
+    factor = max(1, int(nnls_decimate))
+    sampled = sorted(set(range(0, frames, factor)) | ({frames - 1} if frames else set()))
+    sampled_activations = np.zeros((dictionary.shape[1], len(sampled)), dtype=float)
+    for index, frame in enumerate(sampled):
+        sampled_activations[:, index], _ = nnls(dictionary, magnitudes[:, frame])
+    if factor > 1 and frames > 1:
+        grid = np.arange(frames)
+        activations = np.stack(
+            [np.interp(grid, sampled, row) for row in sampled_activations]
+        )
+    else:
+        activations = sampled_activations
 
     # Knob-controlled sparsity: discard activations well below the frame's peak.
     peak = activations.max(axis=0, keepdims=True)

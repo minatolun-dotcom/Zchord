@@ -1,10 +1,10 @@
 import { pitchClass, transposeChord } from "../chords";
+import { simplifySymbol } from "../simplify";
 import type { ChordSegment, DisplayMode, KeyRegion } from "../types";
 
 export type { DisplayMode } from "../types";
 
 const CHORD_RE = /^([A-G][#b]?)(.*)$/;
-const INTERMEDIATE = new Set(["", "m", "7", "maj7", "m7", "sus2", "sus4", "dim", "aug"]);
 
 // Scale-degree triples for the 12 semitones; null means out of key.
 const MAJOR_TRIADS = ["", null, "m", null, "m", "", null, "", null, "m", null, "dim"];
@@ -22,7 +22,10 @@ export function mapChordForMode(
   symbol: string,
   mode: DisplayMode,
 ): { chord: string; simplified: boolean } {
-  if (!symbol || symbol === "N") return { chord: symbol || "N", simplified: false };
+  const SILENCE = ["N", "NC", "X", "-", "NONE", "NO CHORD", "SILENCE"];
+  if (!symbol || SILENCE.includes(symbol.toUpperCase())) {
+    return { chord: "N", simplified: false };
+  }
   const parts = splitChord(symbol);
   if (!parts) return { chord: symbol, simplified: false };
 
@@ -30,11 +33,15 @@ export function mapChordForMode(
   let visibleQuality = quality;
   let simplified = false;
 
+  if (mode === "intermediate") {
+    const simple = simplifySymbol(symbol);
+    return {
+      chord: simple,
+      simplified: simple !== root + quality || bass !== undefined,
+    };
+  }
   if (mode === "beginner" && quality !== "" && quality !== "m") {
     visibleQuality = quality.startsWith("dim") ? "m" : minorCore(quality) ? "m" : "";
-    simplified = true;
-  } else if (mode === "intermediate" && !INTERMEDIATE.has(quality)) {
-    visibleQuality = minorCore(quality) ? "m" : "";
     simplified = true;
   }
 

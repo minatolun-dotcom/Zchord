@@ -45,7 +45,7 @@ export default function Waveform({ songId, duration, currentTime }: Props) {
           />
         ))}
       </div>
-      <span className="waveform-line" style={{ left: `${progress * 100}%` }} />
+      <span className="waveform-line" style={{ transform: `translate3d(${progress * 100}%,0,0)` }} />
     </div>
   );
 }

@@ -40,22 +40,39 @@ def test_tuning_config_has_exact_versioned_knobs():
     config = TuningConfig()
     assert [field.name for field in fields(config)] == [
         "nnls_sparsity",
+        "nnls_decimate",
         "min_duration_s",
         "self_transition",
         "beat_tolerance_s",
+        "beat_snap_fraction",
         "meter_beats",
         "vocabulary_mode",
         "hpss",
         "version",
     ]
     assert config.nnls_sparsity == 0.05
+    assert config.nnls_decimate == 2
     assert config.min_duration_s == 0.1
     assert config.self_transition == 0.95
     assert config.beat_tolerance_s == 0.12
+    assert config.beat_snap_fraction == 0.25
     assert config.meter_beats == 4
     assert config.vocabulary_mode == "advanced"
     assert config.hpss is False
-    assert config.version == 1
+    assert config.version == 3
+
+
+@pytest.mark.parametrize("factor", [2, 4, 16])
+def test_decimation_keeps_feature_shapes_and_finite_values(tmp_path, factor):
+    wav = _write_chord_wav(tmp_path, [261.63, 329.63, 392.0])
+    full = compute_features(wav, TuningConfig(), nnls_decimate=1)
+    fast = compute_features(wav, TuningConfig(), nnls_decimate=factor)
+    assert fast.chroma.shape == full.chroma.shape
+    assert fast.bass_chroma.shape == full.bass_chroma.shape
+    assert fast.times.shape == full.times.shape
+    assert np.isfinite(fast.chroma).all()
+    # The final frame is always an exact NNLS solution, never interpolated.
+    np.testing.assert_allclose(fast.chroma[:, -1], full.chroma[:, -1])
 
 
 def test_feature_arrays_are_bounded_by_wav_duration(tmp_path):

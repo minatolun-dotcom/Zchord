@@ -3,9 +3,21 @@ wraps the recognizer/align calls that jobs.py used to make directly."""
 
 from pathlib import Path
 
+import pytest
+
 from server.engine import EngineProtocol, LegacyEngine, get_engine
 from server.recognizer import FramePrediction
 from server.schemas import AnalysisResult
+
+
+@pytest.fixture(autouse=True)
+def _stub_audio_stage(monkeypatch):
+    import numpy as np
+
+    chroma = np.tile(np.eye(12)[0], (20, 1)).T
+    times = np.arange(20) * 0.1
+    monkeypatch.setattr("server.recognizer.load_audio", lambda _path: np.zeros(22050, dtype="float32"))
+    monkeypatch.setattr("server.recognizer.compute_chroma", lambda _audio: (chroma, times))
 
 
 def test_get_engine_defaults_to_legacy(monkeypatch):
@@ -60,7 +72,7 @@ def test_get_engine_selects_nnls_v2_and_it_is_working(monkeypatch, tmp_path):
     monkeypatch.setattr(
         benchmark_v2,
         "compute_features",
-        lambda _path, _config: FeatureSet(
+        lambda _path, _config, **_kwargs: FeatureSet(
             chroma=chroma,
             bass_chroma=chroma.copy(),
             times=np.arange(20) * 0.1,
@@ -68,7 +80,7 @@ def test_get_engine_selects_nnls_v2_and_it_is_working(monkeypatch, tmp_path):
             harmonic_change=np.zeros(20),
         ),
     )
-    monkeypatch.setattr(benchmark_v2.align, "beat_grid", lambda _path: [0.0, 0.5, 1.0])
+    monkeypatch.setattr(benchmark_v2, "estimate_beats", lambda _path, method="track": [0.0, 0.5, 1.0])
 
     result = selected.analyze(wav)
 
@@ -78,13 +90,77 @@ def test_get_engine_selects_nnls_v2_and_it_is_working(monkeypatch, tmp_path):
     assert result.match_strength is not None
 
 
+def test_legacy_key_uses_default_decimation_factor(monkeypatch, tmp_path):
+    import numpy as np
+
+    import server.engine as engine_module
+    from server.features import FeatureSet
+
+    wav = tmp_path / "audio.wav"
+    wav.write_bytes(b"WAV")
+    seen: list[dict] = []
+
+    def fake_features(_path, _config, **kwargs):
+        seen.append(kwargs)
+        chroma = np.tile(np.eye(12)[0], (20, 1)).T
+        return FeatureSet(chroma, chroma.copy(), np.arange(20) * 0.1, 0.0, np.zeros(20))
+
+    monkeypatch.setattr(engine_module.features, "compute_features", fake_features)
+    monkeypatch.setattr(
+        engine_module.key, "estimate_key_regions", lambda *_args, **_kwargs: []
+    )
+    monkeypatch.setattr(engine_module.align, "beat_grid", lambda _path: [0.0, 0.5])
+    engine_module.LegacyEngine().analyze(wav)
+    assert seen == [{}]
+
+
+def test_legacy_key_keeps_nnls_path_after_gate_regression(monkeypatch, tmp_path):
+    import numpy as np
+
+    import server.engine as engine_module
+    from server.features import FeatureSet
+    from server.key import KeyRegion
+
+    wav = tmp_path / "audio.wav"
+    wav.write_bytes(b"WAV")
+    calls: list[str] = []
+
+    monkeypatch.setattr("server.recognizer.compute_chroma", lambda _audio: (np.tile(np.eye(12)[0], (20, 1)).T, np.arange(20) * 0.1))
+    monkeypatch.setattr(
+        "server.recognizer.predict_chords",
+        lambda _path, *_args: [FramePrediction(time=0.0, symbol="C", confidence=0.9)],
+    )
+    monkeypatch.setattr("server.align.beat_grid", lambda _path: [0.0, 0.5, 1.0])
+
+    def fake_features(_path, _config):
+        calls.append("nnls")
+        return FeatureSet(
+            chroma=np.tile(np.eye(12)[0], (20, 1)).T,
+            bass_chroma=np.tile(np.eye(12)[0], (20, 1)).T,
+            times=np.arange(20) * 0.1,
+            tuning_cents=0.0,
+            harmonic_change=np.zeros(20),
+        )
+
+    monkeypatch.setattr(engine_module.features, "compute_features", fake_features)
+    monkeypatch.setattr(
+        engine_module.key,
+        "estimate_key_regions",
+        lambda _features, _config: [KeyRegion(0.0, 2.0, "C", 0.9)],
+    )
+
+    result = engine_module.LegacyEngine().analyze(wav)
+    assert result.key == "C"
+    assert calls == ["nnls"]
+
+
 def test_legacy_engine_wraps_recognizer_and_align(monkeypatch, tmp_path):
     """The legacy engine must call the same functions jobs.py used to call."""
     wav = tmp_path / "audio.wav"
     wav.write_bytes(b"WAV")
     calls: list[tuple[str, Path]] = []
 
-    def fake_predict(path: Path):
+    def fake_predict(path: Path, *_args):
         calls.append(("predict_chords", path))
         return [FramePrediction(time=0.0, symbol="C", confidence=0.9)]
 
@@ -115,12 +191,12 @@ def test_legacy_engine_populates_key(monkeypatch, tmp_path):
     wav.write_bytes(b"WAV")
     monkeypatch.setattr(
         "server.recognizer.predict_chords",
-        lambda _path: [FramePrediction(time=0.0, symbol="C", confidence=0.9)],
+        lambda _path, *_args: [FramePrediction(time=0.0, symbol="C", confidence=0.9)],
     )
     monkeypatch.setattr("server.align.beat_grid", lambda _path: [0.0, 0.5, 1.0, 1.5])
     monkeypatch.setattr(
         "server.features.compute_features",
-        lambda _path, _config: FeatureSet(
+        lambda _path, _config, **_kwargs: FeatureSet(
             chroma=np.tile(np.eye(12)[0], (20, 1)).T,
             bass_chroma=np.tile(np.eye(12)[0], (20, 1)).T,
             times=np.arange(20) * 0.1,
@@ -129,8 +205,8 @@ def test_legacy_engine_populates_key(monkeypatch, tmp_path):
         ),
     )
     monkeypatch.setattr(
-        "server.key.estimate_key_regions",
-        lambda _features, _config: [KeyRegion(start=0.0, end=2.0, key="C", confidence=0.5)],
+        "server.key.estimate_key_regions_from_chroma",
+        lambda _chroma, _times, _config: [KeyRegion(start=0.0, end=2.0, key="C", confidence=0.5)],
     )
 
     result = LegacyEngine().analyze(wav)
@@ -148,10 +224,10 @@ def test_legacy_engine_leaves_key_null_without_evidence(monkeypatch, tmp_path):
     def _raising(_features, _config):
         raise RuntimeError("stubbed key stage unavailable")
 
-    monkeypatch.setattr("server.recognizer.predict_chords", lambda _path: [])
+    monkeypatch.setattr("server.recognizer.predict_chords", lambda _path, *_args: [])
     monkeypatch.setattr("server.align.beat_grid", lambda _path: [])
     monkeypatch.setattr("server.features.compute_features", lambda _path, _config: None)
-    monkeypatch.setattr("server.key.estimate_key_regions", _raising)
+    monkeypatch.setattr("server.key.estimate_key_regions_from_chroma", lambda *_args: _raising(None, None))
 
     result = LegacyEngine().analyze(wav)
 
@@ -169,12 +245,12 @@ def test_legacy_engine_leaves_key_null_when_no_regions(monkeypatch, tmp_path):
     wav.write_bytes(b"WAV")
     monkeypatch.setattr(
         "server.recognizer.predict_chords",
-        lambda _path: [FramePrediction(time=0.0, symbol="C", confidence=0.9)],
+        lambda _path, *_args: [FramePrediction(time=0.0, symbol="C", confidence=0.9)],
     )
     monkeypatch.setattr("server.align.beat_grid", lambda _path: [0.0, 0.5, 1.0, 1.5])
     monkeypatch.setattr(
         "server.features.compute_features",
-        lambda _path, _config: FeatureSet(
+        lambda _path, _config, **_kwargs: FeatureSet(
             chroma=np.tile(np.eye(12)[0], (20, 1)).T,
             bass_chroma=np.tile(np.eye(12)[0], (20, 1)).T,
             times=np.arange(20) * 0.1,
@@ -183,8 +259,8 @@ def test_legacy_engine_leaves_key_null_when_no_regions(monkeypatch, tmp_path):
         ),
     )
     monkeypatch.setattr(
-        "server.key.estimate_key_regions",
-        lambda _features, _config: [],
+        "server.key.estimate_key_regions_from_chroma",
+        lambda _chroma, _times, _config: [],
     )
 
     result = LegacyEngine().analyze(wav)

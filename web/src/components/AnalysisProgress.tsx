@@ -13,7 +13,7 @@ export default function AnalysisProgress({ progress, stage }: Props) {
         <span>{stage ?? "Starting analysis"}</span>
       </div>
       <div className="analysis-progress-track">
-        <div className="analysis-progress-fill" style={{ width: `${value}%` }} />
+        <div className="analysis-progress-fill" style={{ transform: `scaleX(${value / 100})` }} />
       </div>
     </div>
   );

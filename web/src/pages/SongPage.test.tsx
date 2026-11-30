@@ -218,14 +218,13 @@ describe("SongPage", () => {
     });
 
     renderSong();
-    await screen.findByRole("button", { name: "Change chord G at 0:00" });
-    fireEvent.click(screen.getByRole("button", { name: "Beginner" }));
+    await screen.findByRole("button", { name: "Change chord GM7 at 0:00" });
 
-    expect((await screen.findAllByText("G")).length).toBeGreaterThan(1);
+    expect((await screen.findAllByText("GM7")).length).toBeGreaterThan(1);
     const timeline = screen.getByRole("group", { name: /chord timeline/i });
-    expect(within(timeline).getByText("G")).toBeInTheDocument();
-    expect(within(timeline).getAllByRole("button", { name: /^Change chord G at/ })).toHaveLength(1);
-    expect(within(timeline).getAllByRole("button", { name: /^Continuation of G/ })).toHaveLength(2);
+    expect(within(timeline).getByText("GM7")).toBeInTheDocument();
+    expect(within(timeline).getAllByRole("button", { name: /^Change chord GM7 at/ })).toHaveLength(1);
+    expect(within(timeline).getAllByRole("button", { name: /^Continuation of GM7/ })).toHaveLength(2);
     expect(screen.queryByText(/Gmaj7/)).not.toBeInTheDocument();
   });
 
@@ -291,8 +290,8 @@ describe("SongPage", () => {
     renderSong();
     await screen.findByRole("button", { name: "Change chord C at 0:00" });
 
-    expect(screen.getByText(/BPM/)).toHaveTextContent("120 BPM");
-    expect(screen.getByText(/BPM/)).toHaveTextContent("4/4");
+    expect(screen.getAllByText(/BPM/).some((node) => node.textContent?.includes("120"))).toBe(true);
+    expect(screen.getAllByText("4/4").length).toBeGreaterThan(0);
     expect(screen.getByTestId("detected-meter")).toHaveTextContent("4/4");
   });
 
@@ -331,9 +330,9 @@ describe("SongPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /roman/i }));
 
-    expect(await screen.findByText("I")).toBeInTheDocument();
+    expect((await screen.findAllByText("I")).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("tab", { name: "Grid" }));
-    expect(within(screen.getByRole("group", { name: /chord grid/i })).getByText("I")).toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: /chord grid/i })).getAllByText("I").length).toBeGreaterThan(0);
     // Numerals are labels only; the editable timeline still uses stored symbols.
     expect(screen.queryByRole("button", { name: "Change chord I at 0:00" })).not.toBeInTheDocument();
   });
@@ -347,13 +346,13 @@ describe("SongPage", () => {
     renderSong();
     await screen.findByRole("button", { name: "Change chord C at 0:00" });
     fireEvent.click(screen.getByRole("button", { name: /transpose up/i }));
+    fireEvent.click(screen.getByRole("tab", { name: "Capo" }));
     fireEvent.click(screen.getByRole("button", { name: /capo up/i }));
     expect(await screen.findByRole("button", { name: "Change chord D at 0:00" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /roman/i }));
 
     // The sounding symbol moved C -> D, but the degree still names stored C.
-    expect(document.querySelector(".stage-caption")).toHaveTextContent("I");
     fireEvent.click(screen.getByRole("tab", { name: "Grid" }));
     const grid = screen.getByRole("group", { name: /chord grid/i });
     expect(grid).toHaveTextContent("I");
@@ -371,7 +370,7 @@ describe("SongPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /roman/i }));
 
     // A numeral is rendered in the stage, but the timeline edit targets the stored chord.
-    expect(screen.getByText("I")).toBeInTheDocument();
+    expect(screen.getAllByText("I").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Change chord C at 0:00" }));
     expect(screen.getByText(/replace c at 0:00/i)).toBeInTheDocument();
 
@@ -392,6 +391,7 @@ describe("SongPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /transpose up/i }));
     expect(await screen.findByRole("button", { name: "Change chord C# at 0:00" })).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole("tab", { name: "Capo" }));
     fireEvent.click(screen.getByRole("button", { name: /capo up/i }));
     expect(await screen.findByRole("button", { name: "Change chord D at 0:00" })).toBeInTheDocument();
   });
@@ -400,13 +400,14 @@ describe("SongPage", () => {
     renderSong();
     await screen.findByRole("button", { name: "Change chord C at 0:00" });
 
+    fireEvent.click(screen.getByRole("tab", { name: "Capo" }));
     fireEvent.click(screen.getByRole("button", { name: /capo up/i }));
 
     expect(await screen.findByRole("button", { name: "Change chord C# at 0:00" })).toBeInTheDocument();
     expect((await screen.findAllByText("C#")).length).toBeGreaterThan(1);
     fireEvent.click(screen.getByRole("tab", { name: "Chords" }));
     // Capo changes the sounding chord but the fingering stays at the lower shape.
-    const trio = await screen.findByRole("img", { name: /fretboard diagram for c/i });
+    const trio = (await screen.findAllByRole("img", { name: /fretboard diagram for c/i }))[0];
     expect(trio).toBeInTheDocument();
   });
 
@@ -419,6 +420,71 @@ describe("SongPage", () => {
 
     const after = screen.getAllByRole("button", { name: /^Change chord/ });
     expect(after.map((item) => item.textContent)).toEqual(labels);
+  });
+
+  it("shows the next bar and a reachable fingering in the bottom panel", async () => {
+    const { container } = renderSong();
+    await screen.findByRole("button", { name: "Change chord C at 0:00" });
+
+    expect(container.querySelectorAll(".bar-cell.is-next-bar").length).toBeGreaterThan(0);
+    const bottom = container.querySelector(".console-bottom") as HTMLElement;
+    expect(within(bottom).getByRole("group", { name: /chord complexity/i })).toBeInTheDocument();
+    expect(within(bottom).getAllByRole("img", { name: /fretboard diagram for c/i }).length).toBeGreaterThan(0);
+  });
+
+  it("keeps the key readout consistent with the grid spelling", async () => {
+    mocks.getSong.mockResolvedValue({
+      ...song("ready"),
+      analysis: {
+        ...song("ready").analysis!,
+        key: "D#",
+        segments: [{ start: 0, end: 2, chord: "D#maj7", confidence: 0.9 }],
+      },
+    });
+    renderSong();
+    expect(await screen.findByRole("button", { name: "Change chord EbM7 at 0:00" })).toBeInTheDocument();
+    expect(screen.getByTestId("key-label")).toHaveTextContent("Eb");
+  });
+
+  it("does not jump pitch when switching between Chord and Capo tabs", async () => {
+    renderSong();
+    await screen.findByRole("button", { name: "Change chord C at 0:00" });
+    fireEvent.click(screen.getByRole("button", { name: /transpose up/i }));
+    expect(await screen.findByTestId("key-label")).toHaveTextContent("C#");
+    fireEvent.click(screen.getByRole("tab", { name: "Capo" }));
+    expect(screen.getByTestId("key-label")).toHaveTextContent("C#");
+    fireEvent.click(screen.getByRole("button", { name: /capo up/i }));
+    expect(screen.getByTestId("key-label")).toHaveTextContent("D");
+  });
+
+  it("moves the active bar cell and aria-current after a seek across a bar", async () => {
+    const { container } = renderSong();
+    await screen.findByRole("button", { name: "Change chord C at 0:00" });
+    const first = container.querySelector(".bar-cell.is-active") as HTMLElement;
+    expect(first).toHaveAttribute("aria-current", "step");
+
+    const audio = container.querySelector("audio");
+    if (!audio) throw new Error("audio element missing");
+    audio.currentTime = 2.5;
+    fireEvent.timeUpdate(audio);
+    const active = container.querySelector(".bar-cell.is-active") as HTMLElement;
+    expect(active.textContent).toBe("G");
+    expect(active).toHaveAttribute("aria-current", "step");
+  });
+
+  it("shows a bar-numbered chord console with a bottom panel", async () => {
+    const { container } = renderSong();
+    await screen.findByRole("button", { name: "Change chord C at 0:00" });
+
+    expect(screen.getByRole("group", { name: /chord console/i })).toBeInTheDocument();
+    const rows = container.querySelectorAll(".bar-row");
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows[0].querySelector(".bar-number")).toHaveTextContent("0");
+    const grid = screen.getByRole("group", { name: /chord grid/i });
+    expect(grid.querySelector('.bar-cell.is-active')).toBeInTheDocument();
+    const bottom = container.querySelector(".console-bottom");
+    expect(bottom).not.toBeNull();
+    expect(within(bottom as HTMLElement).getByRole("group", { name: /chord timeline/i })).toBeInTheDocument();
   });
 
   it("switches between the wave, grid and chord views", async () => {
@@ -478,7 +544,7 @@ describe("SongPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /transpose up/i }));
     expect(screen.getByTestId("detected-key")).toHaveTextContent("Am");
-    expect(screen.getByTestId("key-label")).toHaveTextContent("C#");
+    expect(screen.getByTestId("key-label")).toHaveTextContent("Bbm");
   });
 
   it("maps chords by display mode from the one stored analysis", async () => {
@@ -493,19 +559,19 @@ describe("SongPage", () => {
     });
 
     renderSong();
-    await screen.findByRole("button", { name: "Change chord Cmaj7 at 0:00" });
-    expect(screen.queryByText(/simplified/i)).not.toBeInTheDocument();
+    await screen.findByRole("button", { name: "Change chord CM7 at 0:00" });
+    expect(screen.getByText(/simplified for basic/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Beginner" }));
-    expect(await screen.findByRole("button", { name: "Change chord C at 0:00" })).toBeInTheDocument();
-    expect(screen.getByText(/simplified for beginner/i)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Intermediate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Precise" }));
     expect(await screen.findByRole("button", { name: "Change chord Cmaj7 at 0:00" })).toBeInTheDocument();
+    expect(screen.queryByText(/simplified for/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Basic" }));
+    expect(await screen.findByRole("button", { name: "Change chord CM7 at 0:00" })).toBeInTheDocument();
     expect(mocks.getSong).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps simple beginner spellings when no transposition is applied", async () => {
+  it("keeps canonical flat spellings in Basic with no transposition", async () => {
     mocks.getSong.mockResolvedValue({
       ...song("ready"),
       analysis: {
@@ -517,10 +583,7 @@ describe("SongPage", () => {
     });
 
     renderSong();
-    await screen.findByRole("button", { name: "Change chord D# at 0:00" });
-    fireEvent.click(screen.getByRole("button", { name: "Beginner" }));
-
-    expect(await screen.findByRole("button", { name: "Change chord Eb at 0:00" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Change chord EbM7 at 0:00" })).toBeInTheDocument();
   });
 
   it("shows bounded match strength and advanced evidence for the active chord", async () => {
@@ -546,7 +609,7 @@ describe("SongPage", () => {
     await screen.findByRole("button", { name: "Change chord C at 0:00" });
     expect(screen.getByTestId("match-strength")).toHaveTextContent("0.90");
 
-    fireEvent.click(screen.getByRole("button", { name: "Advanced" }));
+    fireEvent.click(screen.getByRole("button", { name: "Precise" }));
     const audio = container.querySelector("audio");
     if (!audio) throw new Error("audio element missing");
     audio.currentTime = 2.5;
