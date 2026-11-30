@@ -37,6 +37,13 @@ def fixture(wav: Path, name: str, model, args, mel, window) -> dict:
     segments = build_segments(labels, estimate_beats(wav, "plp"), TuningConfig())
     return {
         "featuresShape": list(features.shape),
+        "featureStats": {
+            "mean": float(np.mean(features)),
+            "std": float(np.std(features)),
+            "min": float(np.min(features)),
+            "max": float(np.max(features)),
+        },
+        "firstStep": features[0, 0].astype(float).tolist(),
         "symbols": symbols,
         "segments": [
             {"start": round(segment.start, 3), "end": round(segment.end, 3), "chord": segment.chord}
