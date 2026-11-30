@@ -21,3 +21,9 @@ data/
 
 # Worktrees
 .worktrees/
+
+# Android (Capacitor) generated artifacts + local toolchain
+build/
+.gradle/
+local.properties
+android-toolchain/
