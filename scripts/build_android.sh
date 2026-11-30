@@ -16,11 +16,17 @@ export PATH="$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME
 
 APK="$ANDROID_DIR/app/build/outputs/apk/debug/app-debug.apk"
 
-# Build web app + sync into the Android project (npm scripts run in web/).
+# Build the web app, then stage the offline local page as the Capacitor entry
+# point. Vite emits both local.html and index.html; the Android app must open
+# the local analysis page, so replace dist/index.html after the build.
 cd "$WEB_DIR"
-npm run android:build
+npm run build
+cp dist/local.html dist/index.html
 
-# Assemble the debug APK. Cap commands run from web/; Gradle from web/android.
+# Sync the staged dist into the Android project (Cap commands run from web/).
+npm run android:sync
+
+# Assemble the debug APK. Gradle runs from web/android.
 cd "$ANDROID_DIR"
 ./gradlew assembleDebug
 

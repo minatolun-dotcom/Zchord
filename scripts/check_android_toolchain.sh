@@ -39,4 +39,14 @@ sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
 # --- Capacitor Android project --------------------------------------------
 [ -f "$REPO_ROOT/web/android/gradlew" ] || fail "web/android/gradlew not found"
 
+# --- Local Android entry point + offline model -----------------------------
+# build_android.sh copies the built local.html over dist/index.html, so the
+# entry page must reference the local-* chunk (not the marketing app's main-*).
+# The built name is hash-suffixed, so match the chunk prefix, not a literal
+# "local-main" (the Vite rollup input key is "local").
+grep -q 'assets/local-' "$REPO_ROOT/web/dist/index.html" \
+  || fail "web/dist/index.html is not the local entry point (no assets/local-* script)"
+grep -q 'learned.onnx' "$REPO_ROOT/web/src/local/analysis.ts" \
+  || fail "learned.onnx not referenced in web/src/local/analysis.ts"
+
 echo "toolchain ready"

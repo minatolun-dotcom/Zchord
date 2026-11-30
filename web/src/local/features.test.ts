@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FEATURE, assetBaseUrl, loadMel, loadWindow } from "./features";
+import { FEATURE, assetBaseUrl, assetUrl, loadMel, loadWindow } from "./features";
 
 const sampleRate = 16000;
 const nFft = 2048;
@@ -50,5 +50,16 @@ describe("browser feature constants", () => {
     const window = await loadWindow(base);
     expect(mel.length).toBe(nMels * (nFft / 2 + 1));
     expect(window.length).toBe(nFft);
+  });
+
+  it("resolves assets under the Capacitor local scheme", () => {
+    const documentBase = "http://localhost/index.html";
+    vi.stubGlobal("document", { baseURI: documentBase });
+    const base = assetBaseUrl();
+    // Vitest exposes BASE_URL as "/" (the Vite build uses "./"); assert the
+    // resolved URL from the actual base, and pin it to the site root either way.
+    expect(base).toBe(new URL(import.meta.env.BASE_URL || "./", documentBase).toString());
+    expect(new URL(base).pathname).toBe("/");
+    expect(assetUrl("models/mel.bin", base)).toBe("http://localhost/models/mel.bin");
   });
 });
