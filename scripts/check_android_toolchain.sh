@@ -49,4 +49,7 @@ grep -q 'assets/local-' "$REPO_ROOT/web/dist/index.html" \
 grep -q 'learned.onnx' "$REPO_ROOT/web/src/local/analysis.ts" \
   || fail "learned.onnx not referenced in web/src/local/analysis.ts"
 
+grep -q 'RECORD_AUDIO' web/android/app/src/main/AndroidManifest.xml || exit 1
+grep -q 'AudioRecorderPlugin' web/android/app/src/main/java/com/zchord/offline/MainActivity.java || exit 1
+
 echo "toolchain ready"
