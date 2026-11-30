@@ -1,3 +1,4 @@
+import * as ort from "onnxruntime-web";
 import { computeFeatures } from "./dsp";
 import { FEATURE, decodeSymbol, MODEL_URL } from "./features";
 
@@ -6,7 +7,6 @@ export interface ModelSession {
 }
 
 export async function createOnnxSession(): Promise<ModelSession> {
-  const ort = await import("onnxruntime-web");
   ort.env.wasm.wasmPaths = "/wasm/";
   return (await ort.InferenceSession.create(MODEL_URL, {
     executionProviders: ["wasm"],
@@ -28,7 +28,7 @@ export async function runModel(
       (start + count) * FEATURE.nMels * FEATURE.groupFrames,
     );
     const output = await session.run({
-      input: { data: slice, dims: [count, 1, FEATURE.nMels, FEATURE.groupFrames], type: "float32" },
+      input: new ort.Tensor("float32", slice, [count, 1, FEATURE.nMels, FEATURE.groupFrames]),
     });
     const logits = output.logits.data;
     for (let step = 0; step < count; step++) {

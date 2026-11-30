@@ -13,7 +13,7 @@ function pulsingFeatures(steps: number, period: number): Float32Array {
   for (let step = 1; step < steps; step++) {
     if (step % period !== 0) continue;
     const index = (step * FEATURE.nMels) * FEATURE.groupFrames;
-    features[index] = step % (period * 2) === 0 ? 1 : 0;
+    features[index] = 1;
   }
   return features;
 }

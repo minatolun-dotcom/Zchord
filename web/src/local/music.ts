@@ -82,17 +82,17 @@ export function estimateBeats(features: Float32Array): number[] {
     envelope[step] = flux;
   }
   const mean = envelope.reduce((sum, value) => sum + value, 0) / envelope.length;
-  let bestLag = 4;
-  let bestScore = -Infinity;
+  const scores: { lag: number; score: number }[] = [];
   for (let lag = 2; lag <= Math.min(16, Math.floor(steps / 2)); lag++) {
     let score = 0;
     for (let i = lag; i < envelope.length; i++) score += (envelope[i] - mean) * (envelope[i - lag] - mean);
-    if (score > bestScore) {
-      bestScore = score;
-      bestLag = lag;
-    }
+    scores.push({ lag, score: score / Math.sqrt(lag) });
   }
-  const beatStep = Math.max(1, Math.round(bestLag / 2));
+  const bestScore = Math.max(...scores.map((item) => item.score));
+  // Prefer the smallest near-maximal lag so multiples of the true period do
+  // not halve the detected tempo.
+  const bestLag = scores.find((item) => item.score >= bestScore * 0.9)?.lag ?? 4;
+  const beatStep = Math.max(2, bestLag);
   let bestPhase = 0;
   let bestEnergy = -Infinity;
   for (let phase = 0; phase < beatStep; phase++) {
