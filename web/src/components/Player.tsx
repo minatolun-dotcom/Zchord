@@ -29,9 +29,11 @@ interface PlayerProps {
   onTimeChange: (time: number) => void;
   /** Shared with the timeline so its animation can read the real audio clock. */
   audioRef?: RefObject<HTMLAudioElement | null>;
+  /** Optional local blob URL; without it the server audio route is used. */
+  src?: string;
 }
 
-export default function Player({ songId, duration, onTimeChange, audioRef: sharedRef }: PlayerProps) {
+export default function Player({ songId, duration, onTimeChange, audioRef: sharedRef, src }: PlayerProps) {
   const internalRef = useRef<HTMLAudioElement | null>(null);
   const audioRef = sharedRef ?? internalRef;
   const [playing, setPlaying] = useState(false);
@@ -124,7 +126,7 @@ export default function Player({ songId, duration, onTimeChange, audioRef: share
         ref={audioRef}
         preload="metadata"
         className="transport-audio"
-        src={`/api/songs/${encodeURIComponent(songId)}/audio`}
+        src={src ?? `/api/songs/${encodeURIComponent(songId)}/audio`}
         onTimeUpdate={reportTime}
         onSeeked={reportTime}
         onPlay={() => setPlaying(true)}

@@ -131,7 +131,8 @@ export default function Landing() {
 
           {error && <p className="error-note" role="alert">{error}</p>}
           <p className="rights-notice rights-notice--small">
-            Only analyze audio you have the rights to use.
+            Only analyze audio you have the rights to use. You can also{" "}
+            <a href="./local.html">analyse in your browser</a> with no server.
           </p>
         </div>
       </main>
