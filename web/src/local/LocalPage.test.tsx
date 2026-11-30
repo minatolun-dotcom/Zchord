@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import LocalPage from "./LocalPage";
+import { setNativeRecorderPlugin } from "./nativeRecorder";
 
 class FakeWorker {
   onmessage: ((event: MessageEvent) => void) | null = null;
@@ -47,6 +48,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  setNativeRecorderPlugin(null);
   vi.unstubAllGlobals();
 });
 
@@ -77,6 +79,18 @@ describe("LocalPage", () => {
       mediaDevices: {
         getUserMedia: vi.fn().mockRejectedValue(new DOMException("denied", "NotAllowedError")),
       },
+    });
+    render(<LocalPage />);
+    fireEvent.click(screen.getByRole("button", { name: /record from microphone/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/microphone access was denied/i);
+  });
+
+  it("shows a clear error when native mic permission is denied", async () => {
+    // WebView mic fails (no mediaDevices in jsdom); native plugin rejects with PERMISSION_DENIED.
+    const denial = Object.assign(new Error("Microphone permission denied"), { code: "PERMISSION_DENIED" });
+    setNativeRecorderPlugin({
+      start: vi.fn().mockRejectedValue(denial),
+      stop: vi.fn(),
     });
     render(<LocalPage />);
     fireEvent.click(screen.getByRole("button", { name: /record from microphone/i }));

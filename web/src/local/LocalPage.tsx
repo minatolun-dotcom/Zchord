@@ -7,6 +7,7 @@ import Player from "../components/Player";
 import Waveform from "../components/Waveform";
 import type { ChordSegment, DisplaySegment, MeterInfo } from "../types";
 import { assetBaseUrl } from "./features";
+import { createAudioCapture, type AudioCapture } from "./mic";
 import { saveLocalCorrection, saveLocalSong } from "./storage";
 import { localVoicing } from "./voicing";
 
@@ -20,11 +21,11 @@ type Result = {
 
 const id = "browser-local";
 
-function recordingMimeType(): string | undefined {
-  for (const type of ["audio/webm", "audio/mp4", "audio/ogg"]) {
-    if (typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(type)) return type;
-  }
-  return undefined;
+const MIC_DENIED_MESSAGE = "Microphone access was denied. You can upload a file instead.";
+
+function isMicDenied(cause: unknown): boolean {
+  const name = (cause as { name?: unknown } | null)?.name;
+  return name === "NotAllowedError" || name === "PermissionDeniedError" || name === "SecurityError" || name === "PERMISSION_DENIED";
 }
 
 export default function LocalPage() {
@@ -41,7 +42,7 @@ export default function LocalPage() {
   const [capo, setCapo] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const recorderRef = useRef<MediaRecorder | null>(null);
+  const captureRef = useRef<AudioCapture | null>(null);
   const audioUrlRef = useRef<string | null>(null);
 
   async function analyseBlob(blob: Blob) {
@@ -95,33 +96,25 @@ export default function LocalPage() {
   }
 
   async function toggleMic() {
-    if (recorderRef.current) {
-      recorderRef.current.stop();
-      recorderRef.current = null;
+    const capture = captureRef.current;
+    if (capture) {
+      captureRef.current = null;
+      try {
+        await analyseBlob(await capture.stop());
+      } catch (cause) {
+        setStatus("idle");
+        setError(isMicDenied(cause) ? MIC_DENIED_MESSAGE : "Could not stop the microphone. You can upload a file instead.");
+      }
       return;
     }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mimeType = recordingMimeType();
-      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
-      const chunks: Blob[] = [];
-      recorder.ondataavailable = (event) => chunks.push(event.data);
-      recorder.onstop = () => {
-        stream.getTracks().forEach((track) => track.stop());
-        void analyseBlob(new Blob(chunks, { type: mimeType ?? "audio/webm" }));
-      };
-      recorder.start();
-      recorderRef.current = recorder;
+      const next = createAudioCapture();
+      await next.start();
+      captureRef.current = next;
       setStage("Recording microphone…");
     } catch (cause) {
-      const denied =
-        cause instanceof DOMException &&
-        (cause.name === "NotAllowedError" || cause.name === "PermissionDeniedError" || cause.name === "SecurityError");
-      setError(
-        denied
-          ? "Microphone access was denied. You can upload a file instead."
-          : "Could not start the microphone. You can upload a file instead.",
-      );
+      captureRef.current = null;
+      setError(isMicDenied(cause) ? MIC_DENIED_MESSAGE : "Could not start the microphone. You can upload a file instead.");
     }
   }
 
@@ -174,7 +167,7 @@ export default function LocalPage() {
               }}
             />
             <button type="button" onClick={() => void toggleMic()}>
-              {recorderRef.current ? "Stop recording" : "Record from microphone"}
+              {captureRef.current ? "Stop recording" : "Record from microphone"}
             </button>
           </>
         )}
