@@ -53,13 +53,9 @@ describe("browser feature constants", () => {
   });
 
   it("resolves assets under the Capacitor local scheme", () => {
-    const documentBase = "http://localhost/index.html";
-    vi.stubGlobal("document", { baseURI: documentBase });
-    const base = assetBaseUrl();
-    // Vitest exposes BASE_URL as "/" (the Vite build uses "./"); assert the
-    // resolved URL from the actual base, and pin it to the site root either way.
-    expect(base).toBe(new URL(import.meta.env.BASE_URL || "./", documentBase).toString());
-    expect(new URL(base).pathname).toBe("/");
-    expect(assetUrl("models/mel.bin", base)).toBe("http://localhost/models/mel.bin");
+    vi.stubGlobal("document", { baseURI: "http://localhost/index.html" });
+    expect(assetBaseUrl()).toBe("http://localhost/");
+    expect(new URL(assetBaseUrl()).pathname).toBe("/");
+    expect(assetUrl("models/mel.bin", assetBaseUrl())).toBe("http://localhost/models/mel.bin");
   });
 });
