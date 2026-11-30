@@ -59,7 +59,7 @@ def test_tuning_config_has_exact_versioned_knobs():
     assert config.meter_beats == 4
     assert config.vocabulary_mode == "advanced"
     assert config.hpss is False
-    assert config.version == 3
+    assert config.version == 4
 
 
 @pytest.mark.parametrize("factor", [2, 4, 16])
@@ -73,6 +73,13 @@ def test_decimation_keeps_feature_shapes_and_finite_values(tmp_path, factor):
     assert np.isfinite(fast.chroma).all()
     # The final frame is always an exact NNLS solution, never interpolated.
     np.testing.assert_allclose(fast.chroma[:, -1], full.chroma[:, -1])
+
+
+def test_default_solver_is_batched(tmp_path):
+    wav = _write_chord_wav(tmp_path, [261.63])
+    default = compute_features(wav, TuningConfig())
+    batched = compute_features(wav, TuningConfig(), solver="batched")
+    np.testing.assert_allclose(default.chroma, batched.chroma)
 
 
 def test_batched_solver_agrees_with_scipy_on_excerpt(tmp_path):

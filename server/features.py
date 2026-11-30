@@ -112,7 +112,7 @@ def compute_features(
     wav_path: Path,
     config: TuningConfig,
     nnls_decimate: int = 1,
-    solver: str = "scipy",
+    solver: str = "batched",
 ) -> FeatureSet:
     """Extract tuning-compensated NNLS mid/bass chroma from a mono WAV.
 

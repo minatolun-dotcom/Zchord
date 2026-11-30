@@ -25,7 +25,7 @@ class TuningConfig:
     meter_beats: int = 4
     vocabulary_mode: str = "advanced"
     hpss: bool = False
-    version: int = 3
+    version: int = 4
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.nnls_sparsity < 1.0:

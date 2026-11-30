@@ -107,3 +107,18 @@ Verdict: **PASS** — all four per-annotator median metrics are identical.
 
 The first run reported FAIL only because `predicted_key` was not forwarded to
 `evaluate_v2`, leaving key accuracy blocked; the gate script now passes it.
+
+## Shipped batched solver — final timings
+
+Same profiled 4-minute song, cold cache per engine:
+
+| engine | before batched | after batched |
+|---|---|---|
+| legacy | 53.92 s | **29.74 s** |
+| nnls_v2 | 28.58 s | **14.81 s** |
+| learned | 4.86 s | 3.85 s |
+
+`nnls_v2` now meets the <20 s target. Legacy remains above it because tuning
+estimation and CQT are unchanged; the exact SciPy path remains selectable via
+`solver="scipy"` for debugging, and the GuitarSet gate showed identical metrics.
+Config version is 4, so old cached analyses are invalidated deterministically.
