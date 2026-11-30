@@ -23,7 +23,8 @@ async function assetsForTest() {
     }),
   );
   const melModule = await import("./features");
-  return { mel: await melModule.loadMel(), window: await melModule.loadWindow() };
+  const base = melModule.assetBaseUrl();
+  return { mel: await melModule.loadMel(base), window: await melModule.loadWindow(base) };
 }
 
 function syntheticTone(): Float32Array {
@@ -41,6 +42,39 @@ describe("browser DSP", () => {
     const [steps, , nMels, group] = golden.synthetic.featuresShape;
     expect(features.length).toBe(steps * nMels * group);
     expect(Array.from(features).every(Number.isFinite)).toBe(true);
+  });
+
+  it("matches the Python golden features for the synthetic tone", async () => {
+    const { mel, window } = await assetsForTest();
+    const features = computeFeatures(syntheticTone(), FEATURE.sampleRate, mel, window);
+    const { featureStats, firstStep, featuresShape } = golden.synthetic;
+    expect(features.length).toBe(featuresShape[0] * featuresShape[2] * featuresShape[3]);
+
+    let sum = 0;
+    let sumSquares = 0;
+    let min = Infinity;
+    let max = -Infinity;
+    for (const value of features) {
+      sum += value;
+      sumSquares += value * value;
+      min = Math.min(min, value);
+      max = Math.max(max, value);
+    }
+    const mean = sum / features.length;
+    const std = Math.sqrt(sumSquares / features.length - mean * mean);
+    expect(mean).toBeCloseTo(featureStats.mean, 5);
+    expect(std).toBeCloseTo(featureStats.std, 5);
+    expect(min).toBeCloseTo(featureStats.min, 4);
+    expect(max).toBeCloseTo(featureStats.max, 4);
+
+    // firstStep is Python features[0, 0] — 128 mel bands × 16 grouped frames.
+    for (let band = 0; band < FEATURE.nMels; band++) {
+      for (let frame = 0; frame < FEATURE.groupFrames; frame++) {
+        const value = features[band * FEATURE.groupFrames + frame];
+        // Float32 output vs Python float64 leaves ~1e-5 rounding noise.
+        expect(value, `band ${band} frame ${frame}`).toBeCloseTo(firstStep[band][frame], 3);
+      }
+    }
   });
 
   it("handles silence and short input without throwing", async () => {

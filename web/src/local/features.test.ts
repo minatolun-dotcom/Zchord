@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FEATURE, loadMel, loadWindow } from "./features";
+import { FEATURE, assetBaseUrl, loadMel, loadWindow } from "./features";
 
 const sampleRate = 16000;
 const nFft = 2048;
@@ -24,7 +24,8 @@ describe("browser feature constants", () => {
       fmin: 0,
       fmax: 11025,
       eps: 1.0,
-      localMeanRadius: 100,
+      // server/learned_features.py: round(16000 / 256) = 62 (banker's rounding)
+      localMeanRadius: 62,
       groupFrames: groups,
       groupHop: groupHop,
       classes: 109,
@@ -44,8 +45,9 @@ describe("browser feature constants", () => {
         };
       }),
     );
-    const mel = await loadMel();
-    const window = await loadWindow();
+    const base = assetBaseUrl();
+    const mel = await loadMel(base);
+    const window = await loadWindow(base);
     expect(mel.length).toBe(nMels * (nFft / 2 + 1));
     expect(window.length).toBe(nFft);
   });

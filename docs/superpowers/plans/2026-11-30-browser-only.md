@@ -14,7 +14,8 @@
 
 - No backend calls in browser mode; file + mic only; no YouTube.
 - Committed assets: `learned.onnx` (inlined weights), mel filterbank and window binaries from our own config.
-- Exact feature constants: 16 kHz, n_fft 2048, hop 256, 128 mel bands, fmin 0 / fmax 11025 clamped to Nyquist, slaney norm, Hamming symmetric window, eps 1.0, local-mean radius 100, groups 16/hop 8.
+- Exact feature constants: 16 kHz, n_fft 2048, hop 256, 128 mel bands, fmin 0 / fmax 11025 clamped to Nyquist, slaney norm, Hamming symmetric window, eps 1.0, local-mean radius 62 (`round(16000/256)`,
+matching `server/learned_features.py`), groups 16/hop 8.
 - Single-thread WASM; no COOP/COEP headers.
 - Reuse dark tokens and existing display components; TDD per task; full suites before each commit.
 

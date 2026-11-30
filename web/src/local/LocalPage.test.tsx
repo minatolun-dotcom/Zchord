@@ -34,7 +34,11 @@ beforeEach(() => {
     class {
       sampleRate = 16000;
       async decodeAudioData() {
-        return { sampleRate: 16000, getChannelData: () => new Float32Array(1600) };
+        return {
+          sampleRate: 16000,
+          duration: 22,
+          getChannelData: () => new Float32Array(1600).fill(0.1),
+        };
       }
     },
   );
@@ -59,9 +63,20 @@ describe("LocalPage", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it("shows the decoded audio duration in the player", async () => {
+    render(<LocalPage />);
+    const input = screen.getByLabelText("Choose an audio file");
+    const file = new File([new Uint8Array(16)], "song.wav", { type: "audio/wav" });
+    Object.defineProperty(file, "arrayBuffer", { value: async () => new ArrayBuffer(16) });
+    fireEvent.change(input, { target: { files: [file] } });
+    expect(await screen.findByText("0:00 / 0:22")).toBeInTheDocument();
+  });
+
   it("shows a clear error when microphone access is denied", async () => {
     vi.stubGlobal("navigator", {
-      mediaDevices: { getUserMedia: vi.fn().mockRejectedValue(new Error("denied")) },
+      mediaDevices: {
+        getUserMedia: vi.fn().mockRejectedValue(new DOMException("denied", "NotAllowedError")),
+      },
     });
     render(<LocalPage />);
     fireEvent.click(screen.getByRole("button", { name: /record from microphone/i }));

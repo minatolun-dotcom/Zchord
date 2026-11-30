@@ -1,4 +1,4 @@
-import { FEATURE } from "./features";
+import { FEATURE, QUALITIES, ROOTS } from "./features";
 
 export interface LocalSegment {
   start: number;
@@ -15,7 +15,6 @@ export interface KeyRegion {
 }
 
 const STEP = (FEATURE.groupHop * FEATURE.hopLength) / FEATURE.sampleRate;
-const ROOTS = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
 const MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
 const MINOR = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
 
@@ -41,8 +40,12 @@ export function estimateKey(
 ): { key: string | null; regions: KeyRegion[] } {
   const histogram = new Array(12).fill(0);
   for (const symbol of symbols) {
-    const index = ROOTS.indexOf(symbol.slice(0, symbol.length - (symbol.endsWith("m") ? 1 : 0)));
-    if (index >= 0) histogram[index] += 1;
+    // Match a canonical root plus a decoded quality so "C7"/"Cm"/"F#m7"
+    // all contribute to their root instead of being silently ignored.
+    const root = ROOTS.find(
+      (candidate) => symbol.startsWith(candidate) && QUALITIES.includes(symbol.slice(candidate.length) as (typeof QUALITIES)[number]),
+    );
+    if (root) histogram[ROOTS.indexOf(root)] += 1;
   }
   if (!histogram.some(Boolean)) return { key: null, regions: [] };
   let bestKey = ROOTS[0];
@@ -79,7 +82,9 @@ export function estimateBeats(features: Float32Array): number[] {
         flux += Math.max(0, features[index] - features[previous]);
       }
     }
-    envelope[step] = flux;
+    // Compress the flux so a strong accent does not overwhelm a weak one;
+    // otherwise alternating accents are heard as half tempo.
+    envelope[step] = Math.sqrt(flux);
   }
   const mean = envelope.reduce((sum, value) => sum + value, 0) / envelope.length;
   const scores: { lag: number; score: number }[] = [];
@@ -126,8 +131,15 @@ export function buildLocalSegments(
 ): LocalSegment[] {
   if (!symbols.length) return [];
   const beatSeconds = bpm && bpm > 0 ? 60 / bpm : 0.5;
+  // server.segments.stabilize_labels: drop one-frame blips with a 2-of-3 filter.
+  const stabilized = symbols.map((symbol, index) =>
+    index > 0 && index < symbols.length - 1 &&
+    symbols[index - 1] === symbols[index + 1] && symbol !== symbols[index - 1]
+      ? symbols[index - 1]
+      : symbol,
+  );
   const runs: { symbol: string; start: number; end: number }[] = [];
-  symbols.forEach((symbol, index) => {
+  stabilized.forEach((symbol, index) => {
     const start = index * STEP;
     const end = (index + 1) * STEP;
     const last = runs.at(-1);
@@ -141,7 +153,7 @@ export function buildLocalSegments(
     changed = false;
     for (let index = merged.length - 1; index >= 0; index--) {
       if (merged[index].end - merged[index].start >= minDuration) continue;
-      if (index === 0) merged[1] = { ...merged[1], start: merged[0].start };
+      if (index === 0) merged[1] = { ...merged[1], symbol: merged[0].symbol, start: merged[0].start };
       else merged[index - 1] = { ...merged[index - 1], end: merged[index].end };
       merged.splice(index, 1);
       changed = true;

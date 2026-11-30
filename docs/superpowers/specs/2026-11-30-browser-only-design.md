@@ -31,8 +31,10 @@ symbol agreement and ~4 s projected inference for a 4-minute song.
 
 - Model: `data/models/learned.pt` (our own, trained on GuitarSet CC BY 4.0)
   exported to ONNX with inlined weights (~8.5 MB).
-- Features: 16 kHz mono, 2048-point Hann STFT, hop 256, 128 mel bands,
-  `log1p(mel/eps)`, local mean subtraction, 16-frame groups at hop 8.
+- Features: 16 kHz mono, 2048-point Hamming STFT, hop 256, 128 mel bands,
+  `log1p(mel/eps)`, local mean subtraction over radius 62 frames
+  (`round(16000/256)`, matching `server/learned_features.py`), 16-frame groups
+  at hop 8.
 - Vocab: 12 roots × 9 qualities + N; model input `[steps,1,128,16]`.
 - Default engine's accuracy is not the target; the learned model is.
 
@@ -50,9 +52,9 @@ symbol agreement and ~4 s projected inference for a 4-minute song.
 ### Pipeline worker (`web/src/local/analysis.worker.ts`)
 
 - Accepts `Float32Array` audio + sample rate via structured clone/transfer.
-- Resamples to 16 kHz; computes STFT via an internal radix-2 FFT; generates the
-  128 mel filterbank from the args (fmin 0, fmax clamped to 8 kHz); log and
-  local-normalise; groups 16 frames at hop 8.
+- Resamples to 16 kHz; computes STFT via an internal radix-2 FFT; applies the
+  committed 128-band mel filterbank and Hamming window assets (fmin 0, fmax
+  11025 clamped to Nyquist); log and local-normalise; groups 16 frames at hop 8.
 - Loads `onnxruntime-web` once, runs the model in batches of 400 steps on the
   WASM provider, decodes class indices to symbols.
 - Beat grid: mel-flux onset envelope → autocorrelation tempo → evenly spaced
@@ -99,22 +101,24 @@ committed or fetched on first use are builder decisions.
 
 - **Artifacts are committed and exact.** Our own trained checkpoint is exported
   to `web/public/models/learned.onnx` with inlined weights (single 109-way head,
-  dynamic batch axis, opset 18). The mel filterbank and window are shipped as raw
+  dynamic batch axis, opset 17). Export is reproducible with
+  `python scripts/export_learned_onnx.py`. The mel filterbank and window are shipped as raw
   Float32 binaries under `web/public/models/` so the browser never regenerates
   them differently. Their source is our own config: 16 kHz, 2048-point Hamming
   (symmetric) window, hop 256, 128 mel bands, fmin 0 / fmax 11025 clamped to
-  Nyquist, librosa-style slaney normalization, `eps=1.0`, local-mean radius 100,
+  Nyquist, librosa-style slaney normalization, `eps=1.0`, local-mean radius 62,
   16-frame groups at hop 8.
 - **Golden baseline:** the local learned engine for symbols; Python
   `build_segments` fed the *same* beat times for boundaries. Beats themselves
   are compared only on tempo (±5 BPM), since the worker uses its own mel-flux
   tracker rather than PLP — no false claim of beat parity.
-- **Full evidence shape:** the worker emits segments, beats, bpm, key,
-  key_regions, meter, match_strength and bass/inversion flags. Key regions come
-  from the existing Krumhansl profiles and Viterbi applied to a chord-root
-  chroma built from predictions; `match_strength` is a bounded top-1/top-2 logit
-  margin, not the server's NNLS margin. These are documented approximations,
-  not claimed identical to the Python engine.
+- **Evidence shape (approximate):** the worker emits segments, beats, bpm, key,
+  key_regions and meter. Key is a whole-song Krumhansl profile over chord roots
+  (one region); no windowed Viterbi and no `match_strength` are emitted. Meter
+  is inferred from chord-change alignment, and its confidence is indicative
+  rather than the server's NNLS margin. Neither is claimed identical to the
+  Python engine; the browser console does not display Roman numerals or
+  per-segment confidence flags.
 - **Single-thread WASM.** The spike's 297 ms was measured with the default
   `onnxruntime-web` WASM build without COOP/COEP headers; no multithreaded
   build or special hosting headers are required.

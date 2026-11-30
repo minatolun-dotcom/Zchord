@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT))
 from server.beats import estimate_beats
 from server.decoder import FrameLabel
 from server.learned_features import build_features
+from server.simplify import CANONICAL_ROOTS, SIMPLIFIED_QUALITIES
 from server.learned_model import build_model, predict_symbols
 from server.segments import build_segments
 from server.tuning import TuningConfig
@@ -34,8 +35,10 @@ def fixture(wav: Path, name: str, model, args, mel, window) -> dict:
         FrameLabel(index * step, symbol, None, 0.0)
         for index, symbol in enumerate(symbols)
     ]
-    segments = build_segments(labels, estimate_beats(wav, "plp"), TuningConfig())
+    beats = estimate_beats(wav, "plp")
+    segments = build_segments(labels, beats, TuningConfig())
     return {
+        "beats": beats,
         "featuresShape": list(features.shape),
         "featureStats": {
             "mean": float(np.mean(features)),
@@ -70,7 +73,9 @@ def main() -> None:
     sf.write(synthetic, tone, 16000)
 
     guitarset = sorted((ROOT / "data/guitarset/audio_mono-mic").glob("*.wav"))[0]
+    vocabulary = [root + quality for root in CANONICAL_ROOTS for quality in SIMPLIFIED_QUALITIES] + ["N"]
     golden = {
+        "vocabulary": vocabulary,
         "synthetic": fixture(synthetic, "synthetic", model, args, mel, window),
         "guitarset": fixture(guitarset, "guitarset", model, args, mel, window),
     }

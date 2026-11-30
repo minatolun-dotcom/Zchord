@@ -11,13 +11,19 @@ import {
 let session: ModelSession | null = null;
 
 self.onmessage = async (event: MessageEvent) => {
-  const message = event.data as { type: string; audio?: Float32Array; sampleRate?: number };
+  const message = event.data as {
+    type: string;
+    audio?: Float32Array;
+    sampleRate?: number;
+    base?: string;
+  };
   if (message.type !== "analyse" || !message.audio) return;
   try {
     const post = (data: unknown) => (self as unknown as Worker).postMessage(data);
+    const base = message.base ?? "http://localhost/";
     post({ type: "progress", step: "features", value: 0.1 });
-    const [mel, window] = await Promise.all([loadMel(), loadWindow()]);
-    session ??= await createOnnxSession();
+    const [mel, window] = await Promise.all([loadMel(base), loadWindow(base)]);
+    session ??= await createOnnxSession(base);
     post({ type: "progress", step: "model", value: 0.45 });
     const { features, symbols } = await analyse(
       message.audio,
