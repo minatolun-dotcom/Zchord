@@ -23,6 +23,10 @@ cd "$WEB_DIR"
 npm run build
 cp dist/local.html dist/index.html
 
+# Stage the golden test WAV so the bundled UPLOAD expression works offline
+# on-device; must land in dist/ before cap sync.
+cp "$REPO_ROOT/data/guitarset/audio_mono-mic/00_BN1-129-Eb_comp_mic.wav" "$WEB_DIR/dist/test.wav"
+
 # Sync the staged dist into the Android project (Cap commands run from web/).
 npm run android:sync
 

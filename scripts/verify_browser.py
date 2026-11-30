@@ -24,7 +24,10 @@ import time
 import urllib.request
 from pathlib import Path
 
-import websockets
+try:
+    import websockets
+except ImportError:  # pragma: no cover - only the CDP paths need it
+    websockets = None  # type: ignore[assignment]
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -58,6 +61,16 @@ UPLOAD = """
   return blob.size;
 })()
 """
+
+
+def assert_golden(result: dict, golden: dict, api_requests: list[str]) -> None:
+    """Print the golden-parity summary and assert no /api calls + symbol parity."""
+    print(f"api requests: {api_requests}")
+    print(f"steps: {len(result['symbols'])} (golden {len(golden['symbols'])})")
+    print(f"symbols match golden: {result['symbols'] == golden['symbols']}")
+    print(f"key / bpm / meter: {result['key']} / {result['bpm']} / {result['meter']}")
+    assert not api_requests, "browser mode made an /api request"
+    assert result["symbols"] == golden["symbols"], "symbol parity with golden failed"
 
 
 def http(method: str, url: str) -> dict | None:
@@ -121,12 +134,7 @@ async def verify(page_url: str) -> dict:
         assert result, "worker never produced a result"
 
         print(f"analysis wall time: {elapsed:.1f}s")
-        print(f"api requests: {api_requests}")
-        print(f"steps: {len(result['symbols'])} (golden {len(golden['symbols'])})")
-        print(f"symbols match golden: {result['symbols'] == golden['symbols']}")
-        print(f"key / bpm / meter: {result['key']} / {result['bpm']} / {result['meter']}")
-        assert not api_requests, "browser mode made an /api request"
-        assert result["symbols"] == golden["symbols"], "symbol parity with golden failed"
+        assert_golden(result, golden, api_requests)
 
         out = ROOT / ".impeccable/review"
         out.mkdir(parents=True, exist_ok=True)
