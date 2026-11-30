@@ -88,3 +88,22 @@ On the 9-track sample, `key_accuracy` is 0.0 for both key paths because predicte
 sharp labels and Harte ground truth do not share spelling; the normalized
 root/quality comparison used for the revert is also recorded there
 (chroma 2/9 vs NNLS 3/9). The NNLS factor table is regenerated in the same artifact.
+
+## Batched NNLS solver gate
+
+Regenerate with:
+
+```bash
+python scripts/nnls_solver_gate.py --tracks 9 --step 40 --factor 2 \
+  --output docs/performance-results.md
+```
+
+Verdict: **PASS** — all four per-annotator median metrics are identical.
+
+| solver | seconds (9 tracks) | raw | recall | false/min | key |
+|---|---|---|---|---|---|
+| scipy | 35.41 | 0.0 | 0.8462 | 13.44 | 0.0 |
+| batched | 17.77 | 0.0 | 0.8462 | 13.44 | 0.0 |
+
+The first run reported FAIL only because `predicted_key` was not forwarded to
+`evaluate_v2`, leaving key accuracy blocked; the gate script now passes it.
