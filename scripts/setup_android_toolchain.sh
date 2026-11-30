@@ -80,19 +80,14 @@ if [ ! -f "$ANDROID_DIR/gradlew" ]; then
   npx cap add android
 fi
 
-# Required SDK levels for the generated project.
-# Capacitor generates variables.gradle; normalize the name to variable.gradle.
-VARIABLE_GRADLE="$ANDROID_DIR/variable.gradle"
-if [ -f "$ANDROID_DIR/variables.gradle" ] && [ ! -f "$VARIABLE_GRADLE" ]; then
-  mv "$ANDROID_DIR/variables.gradle" "$VARIABLE_GRADLE"
-  sed -i 's|apply from: "variables.gradle"|apply from: "variable.gradle"|' "$ANDROID_DIR/build.gradle"
-fi
-if [ -f "$VARIABLE_GRADLE" ]; then
+# Required SDK levels for the generated project (canonical variables.gradle name).
+VARIABLES_GRADLE="$ANDROID_DIR/variables.gradle"
+if [ -f "$VARIABLES_GRADLE" ]; then
   sed -i -E \
     -e 's/minSdkVersion = [0-9]+/minSdkVersion = 30/' \
     -e 's/compileSdkVersion = [0-9]+/compileSdkVersion = 36/' \
     -e 's/targetSdkVersion = [0-9]+/targetSdkVersion = 36/' \
-    "$VARIABLE_GRADLE"
+    "$VARIABLES_GRADLE"
 fi
 
 # Point Gradle at the local SDK.

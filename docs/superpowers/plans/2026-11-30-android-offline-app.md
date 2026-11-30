@@ -75,7 +75,7 @@ Expected: FAIL with "toolchain not ready"
 
 - [ ] **Step 3: Implement the toolchain setup**
 
-`setup_android_toolchain.sh` downloads a Temurin JDK 21 tarball and Android command-line tools into `/tmp/opencode/android-toolchain`, accepts SDK licences non-interactively, installs `platforms;android-36` and `build-tools;36.0.0`, and writes `web/android/local.properties` with `sdk.dir`. Never call sudo. Then add Capacitor 8.6.3 deps and `android:*` scripts, add `capacitor.config.ts` with `appId: "com.zchord.offline"`, `webDir: "dist"`, `androidScheme: "http"`, and run `npx --prefix web cap add android`. In the generated `web/android/variable.gradle` set `minSdkVersion = 30`, `compileSdkVersion = 36`, `targetSdkVersion = 36`.
+`setup_android_toolchain.sh` downloads a Temurin JDK 21 tarball and Android command-line tools into `/tmp/opencode/android-toolchain`, accepts SDK licences non-interactively, installs `platforms;android-36` and `build-tools;36.0.0`, and writes `web/android/local.properties` with `sdk.dir`. Never call sudo. Then add Capacitor 8.6.3 deps and `android:*` scripts, add `capacitor.config.ts` with `appId: "com.zchord.offline"`, `webDir: "dist"`, `androidScheme: "http"`, and run `npx --prefix web cap add android`. In the generated `web/android/variables.gradle` set `minSdkVersion = 30`, `compileSdkVersion = 36`, `targetSdkVersion = 36`.
 
 - [ ] **Step 4: Verify the toolchain and project**
 
