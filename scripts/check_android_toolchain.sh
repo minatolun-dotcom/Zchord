@@ -52,4 +52,8 @@ grep -q 'learned.onnx' "$REPO_ROOT/web/src/local/analysis.ts" \
 grep -q 'RECORD_AUDIO' web/android/app/src/main/AndroidManifest.xml || exit 1
 grep -q 'AudioRecorderPlugin' web/android/app/src/main/java/com/zchord/offline/MainActivity.java || exit 1
 
+# --- Documentation (Task 6) -------------------------------------------------
+grep -q 'Chrome/WebView 91' docs/android-offline.md || exit 1
+grep -q 'DEVICE_PENDING' docs/android-offline.md || exit 1
+
 echo "toolchain ready"

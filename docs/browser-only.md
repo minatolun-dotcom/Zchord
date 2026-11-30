@@ -10,6 +10,10 @@ python3 -m http.server 8900 --directory web/dist
 # open http://localhost:8900/local.html
 ```
 
+The same page also ships as an offline Android APK; see
+[`docs/android-offline.md`](android-offline.md) for the build and device
+verification steps.
+
 Subpath hosting works too (e.g. `/repo/local.html`): model, WASM and app assets
 are resolved against Vite's relative base.
 
