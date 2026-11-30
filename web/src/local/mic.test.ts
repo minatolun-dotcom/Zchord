@@ -165,4 +165,15 @@ describe("createAudioCapture", () => {
 
     await expect(capture.start()).rejects.toMatchObject({ name: "NotAllowedError" });
   });
+
+  it("prefers the denial cause over native-unavailable when WebView denial precedes no native fallback", async () => {
+    // WebView denial + native recorder unavailable: message must reflect the denial, not "Native recorder is not available".
+    stubGetUserMedia(vi.fn().mockRejectedValue(new DOMException("User denied microphone", "NotAllowedError")));
+
+    const capture = createAudioCapture();
+    const promise = capture.start();
+
+    await expect(promise).rejects.toMatchObject({ name: "NotAllowedError", message: "User denied microphone" });
+    await expect(promise).rejects.not.toMatchObject({ message: expect.stringMatching(/native recorder is not available/i) });
+  });
 });

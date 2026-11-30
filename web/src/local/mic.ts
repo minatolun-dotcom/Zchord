@@ -28,9 +28,17 @@ function isPermissionDenied(cause: unknown): boolean {
   return typeof message === "string" && DENIAL_MESSAGE.test(message);
 }
 
+function messageOf(cause: unknown): string | undefined {
+  if (typeof cause === "string") return cause;
+  if (cause && typeof (cause as { message?: unknown }).message === "string") return (cause as { message: string }).message;
+  return undefined;
+}
+
 function notAllowedError(...causes: unknown[]): Error {
+  // Prefer a cause that is itself a permission denial over ancillary errors (e.g. native unavailable).
   const message =
-    causes.map((cause) => (cause instanceof Error ? cause.message : typeof cause === "string" ? cause : undefined)).find(Boolean) ??
+    causes.filter(isPermissionDenied).map(messageOf).find(Boolean) ??
+    causes.map(messageOf).find(Boolean) ??
     "Microphone permission denied";
   const error = new Error(message);
   error.name = "NotAllowedError";
