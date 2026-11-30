@@ -13,6 +13,8 @@ export async function createOnnxSession(base: string): Promise<ModelSession> {
     wasm: assetUrl(wasmBinaryUrl, base),
     mjs: assetUrl(wasmModuleUrl, base),
   };
+  // Pin single-threaded WASM: no SharedArrayBuffer / cross-origin isolation needed.
+  ort.env.wasm.numThreads = 1;
   return (await ort.InferenceSession.create(assetUrl("models/learned.onnx", base), {
     executionProviders: ["wasm"],
   })) as unknown as ModelSession;

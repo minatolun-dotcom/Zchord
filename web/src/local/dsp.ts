@@ -118,3 +118,29 @@ function resample(audio: Float32Array, from: number, to: number): Float32Array {
   }
   return out;
 }
+
+/** Minimal multi-channel audio shape (subset of WebAudio AudioBuffer). */
+export interface MultiChannelAudio {
+  numberOfChannels: number;
+  length: number;
+  getChannelData(channel: number): Float32Array;
+}
+
+/**
+ * Downmix all channels to mono by averaging per frame, matching
+ * `make_browser_golden.py`'s `audio.mean(axis=1)`.
+ */
+export function downmixToMono(audio: MultiChannelAudio): Float32Array {
+  const first = audio.getChannelData(0);
+  const length = audio.length ?? first.length;
+  const channels = Math.max(1, audio.numberOfChannels ?? 1);
+  const mono = new Float32Array(length);
+  for (let channel = 0; channel < channels; channel++) {
+    const data = audio.getChannelData(channel);
+    for (let index = 0; index < length; index++) mono[index] += data[index] ?? 0;
+  }
+  if (channels > 1) {
+    for (let index = 0; index < length; index++) mono[index] /= channels;
+  }
+  return mono;
+}

@@ -23,6 +23,7 @@ import json
 import time
 import urllib.request
 from pathlib import Path
+from urllib.parse import urlsplit
 
 try:
     import websockets
@@ -50,7 +51,9 @@ HOOK = r"""
 
 UPLOAD = """
 (async () => {
-  const response = await fetch(new URL('test.wav', document.baseURI));
+  const url = new URL('test.wav', document.baseURI);
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`test fixture not found: test.wav (HTTP ${response.status}) at ${url}`);
   const blob = await response.blob();
   const file = new File([blob], 'test.wav', {type: 'audio/wav'});
   const input = document.querySelector('input[type=file]');
@@ -73,6 +76,47 @@ def assert_golden(result: dict, golden: dict, api_requests: list[str]) -> None:
     assert result["symbols"] == golden["symbols"], "symbol parity with golden failed"
 
 
+# Hosts allowed for http(s)/ws(s); everything else is external.
+LOCAL_HOSTS = {"localhost", "127.0.0.1"}
+# Inert local schemes that never reach the network.
+DATA_SCHEMES = {"data", "blob"}
+# Capacitor-local schemes (app assets served in-process, not external network).
+CAPACITOR_LOCAL_SCHEMES = {"capacitor", "ionic", "app", "file"}
+_LOCAL_CAPACITOR_HOSTS = {"", "localhost", "127.0.0.1"}
+
+
+def assert_no_external_requests(urls: list[str]) -> None:
+    """Assert every observed request URL is local; no external network.
+
+    Allowed: localhost / 127.0.0.1 (any port), `data:`, `blob:`, and
+    Capacitor-local schemes. Every other URL is an external request.
+    """
+    external = [url for url in urls if not _is_local_request(url)]
+    assert not external, "external network request(s) detected: " + ", ".join(external)
+
+
+def _is_local_request(url: str) -> bool:
+    parsed = urlsplit(url.strip())
+    scheme = parsed.scheme.lower()
+    if scheme in DATA_SCHEMES:
+        return True
+    host = (parsed.hostname or "").lower()
+    if scheme in CAPACITOR_LOCAL_SCHEMES:
+        return host in _LOCAL_CAPACITOR_HOSTS
+    if scheme in ("http", "https", "ws", "wss"):
+        return host in LOCAL_HOSTS
+    return False
+
+
+def _raise_on_eval_error(result: dict, what: str) -> None:
+    """Raise a clear RuntimeError when a Runtime.evaluate produced an exception."""
+    exception = (result or {}).get("exceptionDetails")
+    if not exception:
+        return
+    message = (exception.get("exception") or {}).get("description") or exception.get("text") or "unknown error"
+    raise RuntimeError(f"{what} failed: {message}")
+
+
 def http(method: str, url: str) -> dict | None:
     request = urllib.request.Request(url, method=method)
     with urllib.request.urlopen(request, timeout=10) as response:
@@ -86,6 +130,7 @@ async def verify(page_url: str) -> dict:
     assert target, "could not open a Chromium tab"
     calls = 0
     api_requests: list[str] = []
+    all_requests: list[str] = []
 
     async with websockets.connect(target["webSocketDebuggerUrl"], max_size=None) as ws:
         async def call(method: str, params: dict | None = None) -> dict:
@@ -97,6 +142,7 @@ async def verify(page_url: str) -> dict:
                 message = json.loads(await ws.recv())
                 if message.get("method") == "Network.requestWillBeSent":
                     url = message["params"]["request"]["url"]
+                    all_requests.append(url)
                     if "/api/" in url:
                         api_requests.append(url)
                 if message.get("id") == ident:
@@ -109,7 +155,8 @@ async def verify(page_url: str) -> dict:
         await call("Page.navigate", {"url": page_url})
         await asyncio.sleep(3)
         started = time.perf_counter()
-        await call("Runtime.evaluate", {"expression": UPLOAD, "awaitPromise": True})
+        upload = await call("Runtime.evaluate", {"expression": UPLOAD, "awaitPromise": True})
+        _raise_on_eval_error(upload, "upload test.wav")
         for _ in range(60):
             await asyncio.sleep(1)
             state = await call(
@@ -135,6 +182,7 @@ async def verify(page_url: str) -> dict:
 
         print(f"analysis wall time: {elapsed:.1f}s")
         assert_golden(result, golden, api_requests)
+        assert_no_external_requests(all_requests)
 
         out = ROOT / ".impeccable/review"
         out.mkdir(parents=True, exist_ok=True)

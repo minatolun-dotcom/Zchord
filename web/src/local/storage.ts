@@ -67,3 +67,35 @@ export async function loadLocalSong(id: string): Promise<LocalSong | null> {
     return null;
   }
 }
+
+/** A user correction is a segment the user explicitly fixed (confidence 1). */
+export function isCorrected(segment: ChordSegment): boolean {
+  return segment.confidence === 1;
+}
+
+function nearestByStart(candidates: ChordSegment[], start: number): ChordSegment | null {
+  let best: ChordSegment | null = null;
+  let bestDistance = Infinity;
+  for (const candidate of candidates) {
+    const distance = Math.abs(candidate.start - start);
+    if (distance < bestDistance) {
+      best = candidate;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+/**
+ * Overlay saved corrections onto freshly analysed segments, matching each
+ * segment to the saved correction with the nearest start time. A corrected
+ * chord is never overwritten with a raw model chord.
+ */
+export function mergeSavedCorrections(segments: ChordSegment[], corrections: ChordSegment[]): ChordSegment[] {
+  if (!corrections.length) return segments;
+  return segments.map((segment) => {
+    const saved = nearestByStart(corrections, segment.start);
+    if (!saved) return segment;
+    return { ...segment, chord: saved.chord, confidence: saved.confidence };
+  });
+}

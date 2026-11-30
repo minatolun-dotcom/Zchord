@@ -47,12 +47,14 @@ offline after install.
 ## Verify on a device
 
 ```bash
+python3 -m venv .venv          # one-time: create a virtual environment
+pip install websockets
 python scripts/verify_android.py
 ```
 
-Use a Python with `websockets` installed (e.g.
-`/home/popsickle/project/Zchord/.venv/bin/python`) if the system Python lacks
-it. With an attached device (`adb
+If the system Python lacks `websockets`, install it in the virtual environment
+and run `python scripts/verify_android.py` with that Python active.
+With an attached device (`adb
 get-state` returns `device`) the script installs the debug APK, launches
 `com.zchord.offline`, finds the `webview_devtools_remote_<pid>` socket in
 `/proc/net/unix`, forwards CDP port 9222, connects to the existing page, injects

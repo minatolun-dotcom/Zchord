@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { transposeChord } from "../chords";
 import AnalysisProgress from "../components/AnalysisProgress";
 import ChordTimeline from "../components/ChordTimeline";
@@ -6,9 +6,10 @@ import FretboardDiagram from "../components/FretboardDiagram";
 import Player from "../components/Player";
 import Waveform from "../components/Waveform";
 import type { ChordSegment, DisplaySegment, MeterInfo } from "../types";
+import { downmixToMono } from "./dsp";
 import { assetBaseUrl } from "./features";
 import { createAudioCapture, type AudioCapture } from "./mic";
-import { saveLocalCorrection, saveLocalSong } from "./storage";
+import { isCorrected, loadLocalSong, mergeSavedCorrections, saveLocalCorrection, saveLocalSong } from "./storage";
 import { localVoicing } from "./voicing";
 
 type Result = {
@@ -44,51 +45,103 @@ export default function LocalPage() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const captureRef = useRef<AudioCapture | null>(null);
   const audioUrlRef = useRef<string | null>(null);
+  const workerRef = useRef<Worker | null>(null);
+  const generationRef = useRef(0);
+  const correctionsRef = useRef<ChordSegment[]>([]);
+
+  // Restore saved corrections on mount.
+  useEffect(() => {
+    let cancelled = false;
+    void loadLocalSong(id).then((saved) => {
+      if (cancelled || !saved) return;
+      setResult({ segments: saved.segments, beats: [], bpm: null, key: null, meter: null });
+      correctionsRef.current = saved.segments.filter(isCorrected);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function analyseBlob(blob: Blob) {
     setError(null);
+    // Terminate any in-flight worker and invalidate its messages.
+    if (workerRef.current) {
+      workerRef.current.terminate();
+      workerRef.current = null;
+    }
+    const generation = ++generationRef.current;
+    setResult(null); // clear any stale result
     setStatus("processing");
     setStage("Reading audio");
     setProgress(0.1);
+
+    let context: AudioContext | null = null;
+    let mono: Float32Array | null = null;
+    let sampleRate = 16000;
+    let decodedDuration: number | null = null;
     try {
       const buffer = await blob.arrayBuffer();
       // Decode in the main thread so the worker receives plain PCM at 16 kHz.
-      const context = new AudioContext({ sampleRate: 16000 });
+      context = new AudioContext({ sampleRate: 16000 });
       const decoded = await context.decodeAudioData(buffer.slice(0));
-      const mono = decoded.getChannelData(0).slice();
-      const worker = new Worker(new URL("./analysis.worker.ts", import.meta.url), { type: "module" });
-      worker.onmessage = (event: MessageEvent) => {
-        const message = event.data as { type: string } & Record<string, unknown>;
-        if (message.type === "progress") {
-          setStage(String(message.step));
-          setProgress(Number(message.value));
-        } else if (message.type === "result") {
-          const data = message as unknown as Result;
-          setResult(data);
-          setStatus("ready");
-          setProgress(1);
-          void saveLocalSong({ id, title: "Browser analysis", segments: data.segments, createdAt: Date.now() });
-          worker.terminate();
-        } else if (message.type === "error") {
-          setError(String(message.message));
-          setStatus("idle");
-          worker.terminate();
-        }
-      };
-      worker.postMessage(
-        { type: "analyse", audio: mono, sampleRate: decoded.sampleRate, base: assetBaseUrl() },
-        [mono.buffer],
-      );
-      if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
-      const nextUrl = URL.createObjectURL(blob);
-      audioUrlRef.current = nextUrl;
-      setAudioUrl(nextUrl);
-      setDuration(Number.isFinite(decoded.duration) ? decoded.duration : null);
-      setPeaks(samplePeaks(mono));
+      mono = downmixToMono(decoded);
+      sampleRate = decoded.sampleRate;
+      decodedDuration = Number.isFinite(decoded.duration) ? decoded.duration : null;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not read that audio.");
       setStatus("idle");
+      return;
+    } finally {
+      // Always close the AudioContext (no leak), whether decode succeeded or not.
+      if (context) await context.close();
     }
+    if (!mono) return;
+    const pcm = mono;
+    const peaks = samplePeaks(pcm);
+
+    const worker = new Worker(new URL("./analysis.worker.ts", import.meta.url), { type: "module" });
+    worker.onmessage = (event: MessageEvent) => {
+      const message = event.data as { type: string } & Record<string, unknown>;
+      // Ignore messages from a stale worker / previous analysis.
+      if (generation !== generationRef.current) return;
+      if (message.type === "progress") {
+        setStage(String(message.step));
+        setProgress(Number(message.value));
+      } else if (message.type === "result") {
+        const data = message as unknown as Result;
+        // Merge saved corrections by nearest start time before saving; never
+        // overwrite a corrected chord with a raw model chord.
+        const segments = mergeSavedCorrections(data.segments, correctionsRef.current);
+        const next: Result = { ...data, segments };
+        setResult(next);
+        setStatus("ready");
+        setProgress(1);
+        void saveLocalSong({ id, title: "Browser analysis", segments, createdAt: Date.now() });
+        worker.terminate();
+        if (workerRef.current === worker) workerRef.current = null;
+      } else if (message.type === "error") {
+        setError(String(message.message));
+        setStatus("idle");
+        worker.terminate();
+        if (workerRef.current === worker) workerRef.current = null;
+      }
+    };
+    // A newer analysis may have started while we were decoding; drop this worker.
+    if (generation !== generationRef.current) {
+      worker.terminate();
+      return;
+    }
+    workerRef.current = worker;
+    worker.postMessage(
+      { type: "analyse", audio: pcm, sampleRate, base: assetBaseUrl() },
+      [pcm.buffer],
+    );
+    if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
+    const nextUrl = URL.createObjectURL(blob);
+    audioUrlRef.current = nextUrl;
+    setAudioUrl(nextUrl);
+    setDuration(decodedDuration);
+    setPeaks(peaks);
   }
 
   async function onFile(file: File) {
@@ -127,6 +180,7 @@ export default function LocalPage() {
     );
     setResult({ ...result, segments: next });
     setEditingIndex(null);
+    correctionsRef.current = next.filter(isCorrected);
     await saveLocalCorrection(id, next);
   }
 
@@ -150,6 +204,7 @@ export default function LocalPage() {
         bar_times: result.beats.filter((_, index) => index % Number(result.meter![0]) === 0),
       }
     : null;
+  const processing = status === "processing";
 
   return (
     <div className="app-shell app-shell--song">
@@ -161,17 +216,18 @@ export default function LocalPage() {
               type="file"
               accept="audio/*"
               aria-label="Choose an audio file"
+              disabled={processing}
               onChange={(event) => {
                 const file = event.target.files?.[0];
                 if (file) void onFile(file);
               }}
             />
-            <button type="button" onClick={() => void toggleMic()}>
+            <button type="button" onClick={() => void toggleMic()} disabled={processing}>
               {captureRef.current ? "Stop recording" : "Record from microphone"}
             </button>
           </>
         )}
-        {status === "processing" && <AnalysisProgress progress={progress} stage={stage} />}
+        {processing && <AnalysisProgress progress={progress} stage={stage} />}
         {error && <p className="error-note" role="alert">{error}</p>}
         {result && (
           <div className="song-page song-page--console">

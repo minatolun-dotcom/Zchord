@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from scripts.verify_browser import HOOK, UPLOAD, assert_golden, http  # noqa: E402
+from scripts.verify_browser import HOOK, UPLOAD, _raise_on_eval_error, assert_golden, assert_no_external_requests, http  # noqa: E402
 
 ADB = "adb"
 APP_ID = "com.zchord.offline"
@@ -88,12 +88,13 @@ def page_target(cdp_url: str = CDP_URL) -> dict:
     raise RuntimeError("no CDP page target; is WebView debugging enabled?")
 
 
-async def drive_webview(ws_url: str, golden: dict, page_url: str = PAGE_URL) -> tuple[dict, list[str], float]:
+async def drive_webview(ws_url: str, golden: dict, page_url: str = PAGE_URL) -> tuple[dict, list[str], float, list[str]]:
     """Inject HOOK, navigate, run UPLOAD, wait for window.__results[0]."""
     import websockets
 
     calls = 0
     api_requests: list[str] = []
+    all_requests: list[str] = []
 
     async with websockets.connect(ws_url, max_size=None) as ws:
 
@@ -106,6 +107,7 @@ async def drive_webview(ws_url: str, golden: dict, page_url: str = PAGE_URL) -> 
                 message = json.loads(await ws.recv())
                 if message.get("method") == "Network.requestWillBeSent":
                     url = message["params"]["request"]["url"]
+                    all_requests.append(url)
                     if "/api/" in url:
                         api_requests.append(url)
                 if message.get("id") == ident:
@@ -118,7 +120,8 @@ async def drive_webview(ws_url: str, golden: dict, page_url: str = PAGE_URL) -> 
         await call("Page.navigate", {"url": page_url})
         await asyncio.sleep(3)
         started = time.perf_counter()
-        await call("Runtime.evaluate", {"expression": UPLOAD, "awaitPromise": True})
+        upload = await call("Runtime.evaluate", {"expression": UPLOAD, "awaitPromise": True})
+        _raise_on_eval_error(upload, "upload test.wav")
         for _ in range(60):
             await asyncio.sleep(1)
             state = await call(
@@ -141,7 +144,7 @@ async def drive_webview(ws_url: str, golden: dict, page_url: str = PAGE_URL) -> 
             )
         )["result"]["value"]
         assert result, "worker never produced a result"
-    return result, api_requests, elapsed
+    return result, api_requests, elapsed, all_requests
 
 
 async def verify_android(adb: str = ADB) -> dict:
@@ -157,9 +160,10 @@ async def verify_android(adb: str = ADB) -> dict:
     )
     target = page_target()
     golden = json.loads(GOLDEN.read_text())["guitarset"]
-    result, api_requests, elapsed = await drive_webview(target["webSocketDebuggerUrl"], golden)
+    result, api_requests, elapsed, all_requests = await drive_webview(target["webSocketDebuggerUrl"], golden)
     print(f"analysis wall time: {elapsed:.1f}s")
     assert_golden(result, golden, api_requests)
+    assert_no_external_requests(all_requests)
     return result
 
 

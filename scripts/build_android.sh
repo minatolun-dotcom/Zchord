@@ -24,8 +24,15 @@ npm run build
 cp dist/local.html dist/index.html
 
 # Stage the golden test WAV so the bundled UPLOAD expression works offline
-# on-device; must land in dist/ before cap sync.
-cp "$REPO_ROOT/data/guitarset/audio_mono-mic/00_BN1-129-Eb_comp_mic.wav" "$WEB_DIR/dist/test.wav"
+# on-device; must land in dist/ before cap sync. Non-fatal when the fixture is
+# absent: the app still builds, but on-device golden verification will report
+# the missing test.wav. Fixture: tests/fixtures/test.wav.
+TEST_FIXTURE="$REPO_ROOT/tests/fixtures/test.wav"
+if [ -f "$TEST_FIXTURE" ]; then
+  cp "$TEST_FIXTURE" "$WEB_DIR/dist/test.wav"
+else
+  echo "warning: test fixture not found at $TEST_FIXTURE; staging test.wav skipped; on-device verification will report the missing fixture" >&2
+fi
 
 # Sync the staged dist into the Android project (Cap commands run from web/).
 npm run android:sync
