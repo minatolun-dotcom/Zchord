@@ -117,7 +117,7 @@ def compute_features(
     """Extract tuning-compensated NNLS mid/bass chroma from a mono WAV.
 
     ``nnls_decimate`` runs NNLS on every Nth frame and interpolates the rest;
-    the default of 1 keeps every existing caller bit-for-bit unchanged.
+    the default of 1 keeps every caller on every NNLS frame.
     """
     audio = load_audio(Path(wav_path))
     if config.hpss:

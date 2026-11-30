@@ -1,6 +1,7 @@
 """Contract tests for the v2 feature extractor (tuning + NNLS chroma)."""
 
 from dataclasses import fields
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -71,7 +72,7 @@ def test_decimation_keeps_feature_shapes_and_finite_values(tmp_path, factor):
     assert fast.bass_chroma.shape == full.bass_chroma.shape
     assert fast.times.shape == full.times.shape
     assert np.isfinite(fast.chroma).all()
-    # The final frame is always an exact NNLS solution, never interpolated.
+    # The final frame is always solved, never interpolated.
     np.testing.assert_allclose(fast.chroma[:, -1], full.chroma[:, -1])
 
 
@@ -89,8 +90,21 @@ def test_batched_solver_agrees_with_scipy_on_excerpt(tmp_path):
     assert batched.chroma.shape == exact.chroma.shape
     assert np.isfinite(batched.chroma).all()
     # A few activations land on opposite sides of the sparsity threshold;
-    # allow one threshold step of difference while keeping the vectors aligned.
+    # allow that boundary difference while keeping the vectors aligned.
     np.testing.assert_allclose(batched.chroma, exact.chroma, atol=0.1)
+
+
+def test_batched_solver_matches_scipy_on_real_guitarset_excerpt():
+    wav = Path("data/guitarset/audio_mono-mic/00_BN1-129-Eb_comp_mic.wav")
+    if not wav.is_file():
+        pytest.skip("GuitarSet audio is not installed")
+    config = TuningConfig(nnls_decimate=4)
+    exact = compute_features(wav, config, solver="scipy")
+    batched = compute_features(wav, config, solver="batched")
+    assert batched.chroma.shape == exact.chroma.shape
+    # 50 multiplicative-update iterations put a handful of activations on the
+    # other side of the sparsity threshold; allow that boundary difference.
+    np.testing.assert_allclose(batched.chroma, exact.chroma, atol=0.15)
 
 
 def test_batched_solver_handles_short_and_silent_signals(tmp_path):

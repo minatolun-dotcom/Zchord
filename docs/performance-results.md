@@ -94,8 +94,7 @@ root/quality comparison used for the revert is also recorded there
 Regenerate with:
 
 ```bash
-python scripts/nnls_solver_gate.py --tracks 9 --step 40 --factor 2 \
-  --output docs/performance-results.md
+python scripts/nnls_solver_gate.py --tracks 9 --step 40
 ```
 
 Verdict: **PASS** — all four per-annotator median metrics are identical.
