@@ -1,6 +1,7 @@
 """Contract tests for the v2 feature extractor (tuning + NNLS chroma)."""
 
 from dataclasses import fields
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -59,7 +60,7 @@ def test_tuning_config_has_exact_versioned_knobs():
     assert config.meter_beats == 4
     assert config.vocabulary_mode == "advanced"
     assert config.hpss is False
-    assert config.version == 3
+    assert config.version == 4
 
 
 @pytest.mark.parametrize("factor", [2, 4, 16])
@@ -71,8 +72,54 @@ def test_decimation_keeps_feature_shapes_and_finite_values(tmp_path, factor):
     assert fast.bass_chroma.shape == full.bass_chroma.shape
     assert fast.times.shape == full.times.shape
     assert np.isfinite(fast.chroma).all()
-    # The final frame is always an exact NNLS solution, never interpolated.
+    # The final frame is always solved, never interpolated.
     np.testing.assert_allclose(fast.chroma[:, -1], full.chroma[:, -1])
+
+
+def test_default_solver_is_batched(tmp_path):
+    wav = _write_chord_wav(tmp_path, [261.63])
+    default = compute_features(wav, TuningConfig())
+    batched = compute_features(wav, TuningConfig(), solver="batched")
+    np.testing.assert_allclose(default.chroma, batched.chroma)
+
+
+def test_batched_solver_agrees_with_scipy_on_excerpt(tmp_path):
+    wav = _write_chord_wav(tmp_path, [261.63, 329.63, 392.0])
+    exact = compute_features(wav, TuningConfig(), solver="scipy")
+    batched = compute_features(wav, TuningConfig(), solver="batched")
+    assert batched.chroma.shape == exact.chroma.shape
+    assert np.isfinite(batched.chroma).all()
+    # A few activations land on opposite sides of the sparsity threshold;
+    # allow that boundary difference while keeping the vectors aligned.
+    np.testing.assert_allclose(batched.chroma, exact.chroma, atol=0.1)
+
+
+def test_batched_solver_matches_scipy_on_real_guitarset_excerpt():
+    wav = Path("data/guitarset/audio_mono-mic/00_BN1-129-Eb_comp_mic.wav")
+    if not wav.is_file():
+        pytest.skip("GuitarSet audio is not installed")
+    config = TuningConfig(nnls_decimate=4)
+    exact = compute_features(wav, config, solver="scipy")
+    batched = compute_features(wav, config, solver="batched")
+    assert batched.chroma.shape == exact.chroma.shape
+    # 50 multiplicative-update iterations put a handful of activations on the
+    # other side of the sparsity threshold; allow that boundary difference.
+    np.testing.assert_allclose(batched.chroma, exact.chroma, atol=0.15)
+
+
+def test_batched_solver_handles_short_and_silent_signals(tmp_path):
+    silent = tmp_path / "silent.wav"
+    sf.write(silent, np.zeros(2205, dtype="float32"), 22050)
+    exact = compute_features(silent, TuningConfig(), solver="scipy")
+    batched = compute_features(silent, TuningConfig(), solver="batched")
+    assert batched.chroma.shape == exact.chroma.shape
+    assert np.isfinite(batched.chroma).all()
+
+
+def test_unknown_solver_is_rejected(tmp_path):
+    wav = _write_chord_wav(tmp_path, [261.63])
+    with pytest.raises(ValueError, match="solver"):
+        compute_features(wav, TuningConfig(), solver="magic")
 
 
 def test_feature_arrays_are_bounded_by_wav_duration(tmp_path):

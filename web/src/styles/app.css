@@ -2268,6 +2268,42 @@ body {
   font-size: 0.85rem;
 }
 
+.analysis-steps {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+}
+
+.analysis-steps li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 6px;
+  border-top: 2px solid var(--line);
+  color: var(--ink-soft);
+  font-size: 0.7rem;
+  line-height: 1.35;
+}
+
+.analysis-steps li.is-active {
+  border-top-color: var(--accent);
+  color: var(--ink);
+}
+
+.analysis-step-detail {
+  font-size: 0.66rem;
+  opacity: 0.8;
+}
+
+.analysis-progress-hint {
+  margin: var(--space-3) 0 0;
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+}
+
 .analysis-progress-track {
   height: 6px;
   border-radius: 999px;

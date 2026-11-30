@@ -94,13 +94,30 @@ def _harmonic_change(chroma: np.ndarray) -> np.ndarray:
     return change
 
 
+def _nnls_batched(
+    magnitudes: np.ndarray, dictionary: np.ndarray, iterations: int = 50
+) -> np.ndarray:
+    """Solve all frames at once with multiplicative non-negative updates."""
+    gram = dictionary.T @ dictionary
+    numerator = dictionary.T @ magnitudes
+    activations = np.full(
+        (dictionary.shape[1], magnitudes.shape[1]), 0.01, dtype=float
+    )
+    for _ in range(iterations):
+        activations *= numerator / (gram @ activations + _MIN_ENERGY)
+    return activations
+
+
 def compute_features(
-    wav_path: Path, config: TuningConfig, nnls_decimate: int = 1
+    wav_path: Path,
+    config: TuningConfig,
+    nnls_decimate: int = 1,
+    solver: str = "batched",
 ) -> FeatureSet:
     """Extract tuning-compensated NNLS mid/bass chroma from a mono WAV.
 
     ``nnls_decimate`` runs NNLS on every Nth frame and interpolates the rest;
-    the default of 1 keeps every existing caller bit-for-bit unchanged.
+    the default of 1 keeps every caller on every NNLS frame.
     """
     audio = load_audio(Path(wav_path))
     if config.hpss:
@@ -136,9 +153,19 @@ def compute_features(
     frames = magnitudes.shape[1]
     factor = max(1, int(nnls_decimate))
     sampled = sorted(set(range(0, frames, factor)) | ({frames - 1} if frames else set()))
-    sampled_activations = np.zeros((dictionary.shape[1], len(sampled)), dtype=float)
-    for index, frame in enumerate(sampled):
-        sampled_activations[:, index], _ = nnls(dictionary, magnitudes[:, frame])
+    sampled_magnitudes = magnitudes[:, sampled]
+    if solver == "scipy":
+        sampled_activations = np.zeros(
+            (dictionary.shape[1], len(sampled)), dtype=float
+        )
+        for index in range(len(sampled)):
+            sampled_activations[:, index], _ = nnls(
+                dictionary, sampled_magnitudes[:, index]
+            )
+    elif solver == "batched":
+        sampled_activations = _nnls_batched(sampled_magnitudes, dictionary)
+    else:
+        raise ValueError(f"unknown NNLS solver {solver!r}; expected scipy or batched")
     if factor > 1 and frames > 1:
         grid = np.arange(frames)
         activations = np.stack(
