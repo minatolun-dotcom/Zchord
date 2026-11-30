@@ -1,0 +1,52 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { FEATURE, loadMel, loadWindow } from "./features";
+
+const sampleRate = 16000;
+const nFft = 2048;
+const hop = 256;
+const nMels = 128;
+const groups = 16;
+const groupHop = 8;
+
+const assets = resolve(process.cwd(), "public/models");
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("browser feature constants", () => {
+  it("matches the trained model config", () => {
+    expect(FEATURE).toMatchObject({
+      sampleRate,
+      nFft,
+      hopLength: hop,
+      nMels,
+      fmin: 0,
+      fmax: 11025,
+      eps: 1.0,
+      localMeanRadius: 100,
+      groupFrames: groups,
+      groupHop: groupHop,
+      classes: 109,
+    });
+  });
+
+  it("loads mel and window assets with the expected sizes", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const name = url.split("/").pop() ?? "";
+        const bytes = readFileSync(resolve(assets, name));
+        return {
+          ok: true,
+          arrayBuffer: async () =>
+            bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+        };
+      }),
+    );
+    const mel = await loadMel();
+    const window = await loadWindow();
+    expect(mel.length).toBe(nMels * (nFft / 2 + 1));
+    expect(window.length).toBe(nFft);
+  });
+});
