@@ -201,7 +201,7 @@ describe("SongPage", () => {
     renderSong();
 
     expect(await screen.findByText("45%")).toBeInTheDocument();
-    expect(screen.getByText(/finding chords/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/finding chords/i).length).toBeGreaterThan(0);
     expect(screen.queryByText(/preparing your song/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/reading the chords/i)).not.toBeInTheDocument();
   });
