@@ -75,6 +75,32 @@ def test_decimation_keeps_feature_shapes_and_finite_values(tmp_path, factor):
     np.testing.assert_allclose(fast.chroma[:, -1], full.chroma[:, -1])
 
 
+def test_batched_solver_agrees_with_scipy_on_excerpt(tmp_path):
+    wav = _write_chord_wav(tmp_path, [261.63, 329.63, 392.0])
+    exact = compute_features(wav, TuningConfig(), solver="scipy")
+    batched = compute_features(wav, TuningConfig(), solver="batched")
+    assert batched.chroma.shape == exact.chroma.shape
+    assert np.isfinite(batched.chroma).all()
+    # A few activations land on opposite sides of the sparsity threshold;
+    # allow one threshold step of difference while keeping the vectors aligned.
+    np.testing.assert_allclose(batched.chroma, exact.chroma, atol=0.1)
+
+
+def test_batched_solver_handles_short_and_silent_signals(tmp_path):
+    silent = tmp_path / "silent.wav"
+    sf.write(silent, np.zeros(2205, dtype="float32"), 22050)
+    exact = compute_features(silent, TuningConfig(), solver="scipy")
+    batched = compute_features(silent, TuningConfig(), solver="batched")
+    assert batched.chroma.shape == exact.chroma.shape
+    assert np.isfinite(batched.chroma).all()
+
+
+def test_unknown_solver_is_rejected(tmp_path):
+    wav = _write_chord_wav(tmp_path, [261.63])
+    with pytest.raises(ValueError, match="solver"):
+        compute_features(wav, TuningConfig(), solver="magic")
+
+
 def test_feature_arrays_are_bounded_by_wav_duration(tmp_path):
     wav = _write_chord_wav(tmp_path, [261.63, 329.63, 392.0])
     features = compute_features(wav, TuningConfig())
