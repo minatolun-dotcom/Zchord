@@ -44,7 +44,10 @@ class DevicePending(Exception):
 
 
 def device() -> str:
-    out = subprocess.run(["adb", "get-state"], capture_output=True, text=True)
+    try:
+        out = subprocess.run(["adb", "get-state"], capture_output=True, text=True)
+    except OSError as exc:
+        raise DevicePending("no Android device attached") from exc
     if out.returncode or out.stdout.strip() != "device":
         raise DevicePending("no Android device attached")
     return out.stdout.strip()

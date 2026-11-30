@@ -47,3 +47,21 @@ def test_main_device_pending_ok_exits_0(monkeypatch, capsys):
     monkeypatch.setattr("scripts.verify_android.device", no_device)
     assert main(["--device-pending-ok"]) == 0
     assert "DEVICE_PENDING" in capsys.readouterr().out
+
+
+def test_device_raises_pending_when_adb_binary_missing(monkeypatch):
+    def no_adb(*args, **kwargs):
+        raise FileNotFoundError(2, "No such file or directory", "adb")
+
+    monkeypatch.setattr("scripts.verify_android.subprocess.run", no_adb)
+    with pytest.raises(DevicePending):
+        device()
+
+
+def test_main_prints_device_pending_and_exits_2_when_adb_missing(monkeypatch, capsys):
+    def no_adb(*args, **kwargs):
+        raise FileNotFoundError(2, "No such file or directory", "adb")
+
+    monkeypatch.setattr("scripts.verify_android.subprocess.run", no_adb)
+    assert main([]) == 2
+    assert "DEVICE_PENDING" in capsys.readouterr().out
