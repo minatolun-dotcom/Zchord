@@ -21,14 +21,17 @@ function isVoicing(value: unknown): value is Voicing {
 export default function FretboardDiagram({
   chord,
   showCaption = true,
+  voicing: suppliedVoicing,
 }: {
   chord: string;
   showCaption?: boolean;
+  voicing?: Voicing | null;
 }) {
   const [voicing, setVoicing] = useState<Voicing | null>(null);
   const [unavailable, setUnavailable] = useState(false);
 
   useEffect(() => {
+    if (suppliedVoicing !== undefined) return;
     let active = true;
     setVoicing(null);
     setUnavailable(false);
@@ -53,7 +56,7 @@ export default function FretboardDiagram({
     };
   }, [chord]);
 
-  const frets = voicing?.map((fret) => (fret === null ? "x" : String(fret))).join(" ");
+  const frets = (suppliedVoicing ?? voicing)?.map((fret) => (fret === null ? "x" : String(fret))).join(" ");
   const caption =
     frets ??
     (unavailable
@@ -64,7 +67,7 @@ export default function FretboardDiagram({
 
   const highestFret = Math.max(
     0,
-    ...(voicing ?? []).filter((fret): fret is number => fret !== null),
+    ...(suppliedVoicing ?? voicing ?? []).filter((fret): fret is number => fret !== null),
   );
   const lastFret = Math.max(4, highestFret);
   const rightEdge = nutX + lastFret * fretWidth;

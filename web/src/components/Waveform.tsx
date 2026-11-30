@@ -4,12 +4,14 @@ interface Props {
   songId: string;
   duration: number | null;
   currentTime: number;
+  peaks?: number[];
 }
 
-export default function Waveform({ songId, duration, currentTime }: Props) {
+export default function Waveform({ songId, duration, currentTime, peaks: suppliedPeaks }: Props) {
   const [peaks, setPeaks] = useState<number[]>([]);
 
   useEffect(() => {
+    if (suppliedPeaks) return;
     let active = true;
     fetch(`/api/songs/${encodeURIComponent(songId)}/waveform?points=320`)
       .then((response) => {
@@ -26,12 +28,12 @@ export default function Waveform({ songId, duration, currentTime }: Props) {
     return () => {
       active = false;
     };
-  }, [songId]);
+  }, [songId, suppliedPeaks]);
 
   const progress = duration && duration > 0 ? Math.min(1, currentTime / duration) : 0;
   const count = peaks.length || 96;
-  const bars = peaks.length
-    ? peaks
+  const bars = (suppliedPeaks ?? peaks).length
+    ? suppliedPeaks ?? peaks
     : Array.from({ length: count }, (_, index) => 0.18 + 0.12 * Math.sin(index * 0.7));
 
   return (
